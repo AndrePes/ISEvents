@@ -68,8 +68,20 @@ In the future, requests like this can be processed through an integrated AI assi
 
 ### Communication
 
-- **Azure Communication Services**
-- **Azure Communication Services Email**
+- **[Bird Email API](https://bird.com/docs/api/reference/create-email-message)** sends booking notifications to providers and confirmations to customers.
+
+Configure the following server-side Azure Function application settings (locally: `Values` in `api/local.settings.json`):
+
+- `BIRD_API_KEY`: Bird workspace API key with permission to send email. The worker selects the regional endpoint from the key prefix (`bk_eu1_` or `bk_us1_`).
+- `EMAIL_SENDER`: sender address on a domain verified in that Bird workspace (`SENDER_ADDRESS` is also supported).
+
+The worker marks a request `Completed` when Bird accepts every message (HTTP `202`). This status records submission, not final delivery. Queue retries reuse the same idempotency key per message within Bird’s deduplication window (three hours by default).
+
+### Provider inbox
+
+Before deploying the API and frontend, apply [`202612210001_provider_requests.sql`](supabase/migrations/202612210001_provider_requests.sql) to the Supabase database. It adds `ProviderRequests` and a row-level security policy: signed-in providers can read their own inbox, but only the backend can write decisions. The migration does not reconstruct historical requests: the previous flow did not store their contacts or selected items in the database.
+
+For new requests, `POST /api/sendMail` uses catalog offer IDs (`items: [{ "id": "…" }]`) to resolve provider accounts and mail addresses. The worker creates one inbox entry per booking and provider. In the provider profile, accepting confirms availability by email; declining only records the decision. If Bird cannot confirm submission, the provider can use **Versand wiederholen** on the same row. The booking’s mail-processing status is separate from each provider’s decision.
 
 ### DevOps & Hosting
 
@@ -120,8 +132,8 @@ The architecture follows a cloud-native approach with a clear separation between
                    │                             │
                    ▼                             ▼
         ┌──────────────────────┐      ┌────────────────────────┐
-        │      Supabase        │      │ Azure Communication    │
-        │                      │      │ Services               │
+        │      Supabase        │      │ Bird                   │
+        │                      │      │                        │
         │ PostgreSQL           │      │                        │
         │ Auth                 │      │ Email                  │
         │ Storage              │      └────────────────────────┘
@@ -131,7 +143,7 @@ The architecture follows a cloud-native approach with a clear separation between
 
 Azure Functions act as the central API and business-logic layer. The frontend does not need to contain sensitive business processes or credentials and communicates with backend services through defined APIs.
 
-Supabase provides the central PostgreSQL database and supporting data services, while Microsoft Azure is responsible for application hosting, backend processing, communication services, and future AI workloads.
+Supabase provides the central PostgreSQL database and supporting data services. Microsoft Azure handles application hosting and backend processing; Bird handles email delivery.
 
 ---
 
@@ -156,10 +168,10 @@ Azure Function API
    └── Send notifications
           │
           ▼
-Azure Communication Services
+      Bird Email API
           │
           ▼
-      Providers
+   Providers and customer
 ```
 
 The booking request itself is stored in Supabase and can move through different lifecycle states, for example:

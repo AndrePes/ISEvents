@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { Checkbox } from "../components/ui/checkbox";
+import { ProviderRequests } from "../components/ProviderRequests";
 import {
   Table,
   TableBody,
@@ -341,7 +342,7 @@ function OfferModal({
 
 export function ProviderPage() {
   const navigate = useNavigate();
-  const { user, loading: authLoading, signOut } = useAuth();
+  const { user, session, loading: authLoading, signOut } = useAuth();
   const [profile, setProfile] = useState<ProfileForm>(EMPTY_PROFILE);
   const [offers, setOffers] = useState<EquipmentServiceRow[]>([]);
   const [selectedOfferIds, setSelectedOfferIds] = useState<Array<string | number>>([]);
@@ -698,6 +699,7 @@ export function ProviderPage() {
             </button>
           </div>
         </section>
+        {user && session && <ProviderRequests key={user.id} providerId={user.id} token={session.access_token} />}
       </main>
 
       {editingOffer && (
