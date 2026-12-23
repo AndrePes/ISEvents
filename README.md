@@ -83,6 +83,14 @@ Before deploying the API and frontend, apply [`202612210001_provider_requests.sq
 
 For new requests, `POST /api/sendMail` uses catalog offer IDs (`items: [{ "id": "…" }]`) to resolve provider accounts and mail addresses. The worker creates one inbox entry per booking and provider. In the provider profile, accepting confirms availability by email; declining only records the decision. If Bird cannot confirm submission, the provider can use **Versand wiederholen** on the same row. The booking’s mail-processing status is separate from each provider’s decision.
 
+### Provider subscriptions
+
+Apply [the subscription migration](supabase/migrations/202612220001_provider_subscriptions.sql) once before deploying the frontend. It adds the public, read-only plan list and assigns `starter` to new and existing providers. In the Supabase Table Editor, edit `SubscriptionPlans.monthly_price` and `yearly_price` in EUR. Leave `yearly_price` empty to omit the annual rate. Set `max_offers` to the number of visible catalog entries allowed per provider or leave it empty for unlimited entries.
+
+Administrators can change `Provider.subscription_plan_id` to `starter`, `plus` or `pro`. The app links to email for change requests. Billing is handled outside the app. A lower limit keeps existing listings visible and editable. PostgreSQL blocks further publications until capacity is available. Hidden listings do not count.
+
+Run `psql -X -f supabase/tests/provider_subscriptions.psql` against an empty, disposable PostgreSQL cluster to test the migration. The test creates mock Supabase roles and fixture tables.
+
 ### DevOps & Hosting
 
 - **GitHub**

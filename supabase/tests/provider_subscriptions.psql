@@ -1,0 +1,92 @@
+-- Run with psql -f in an empty, disposable PostgreSQL cluster only.
+-- Stop immediately if any Supabase role or fixture already exists.
+\set ON_ERROR_STOP on
+begin;
+create role anon;
+create role authenticated;
+create role service_role bypassrls;
+create table public."Provider" (id uuid primary key, name text);
+create table public."EquipmentServices" (
+  id integer generated always as identity primary key,
+  "providerId" uuid references public."Provider",
+  visible boolean,
+  name text
+);
+grant select, insert, update on public."Provider", public."EquipmentServices" to authenticated, service_role;
+insert into public."Provider" (id) values ('00000000-0000-0000-0000-000000000001');
+commit;
+
+\ir ../migrations/202612220001_provider_subscriptions.sql
+
+begin;
+set local role anon;
+do $$
+begin
+  assert (select count(*) from public."SubscriptionPlans") = 3;
+end;
+$$;
+
+set local role authenticated;
+do $$
+declare
+  provider_id uuid := '00000000-0000-0000-0000-000000000001';
+begin
+  assert (select subscription_plan_id from public."Provider" where id = provider_id) = 'starter';
+  begin
+    update public."SubscriptionPlans" set max_offers = null;
+    raise exception 'Plan configuration must be read-only';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public."Provider" (id, subscription_plan_id) values (gen_random_uuid(), 'pro');
+    raise exception 'Registration must not grant a paid plan';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public."Provider" set subscription_plan_id = 'plus' where id = provider_id;
+    raise exception 'Providers must not upgrade themselves';
+  exception when insufficient_privilege then null;
+  end;
+
+  insert into public."EquipmentServices" ("providerId", visible)
+    select provider_id, true from generate_series(1, 5);
+  insert into public."EquipmentServices" ("providerId", visible) values (provider_id, false);
+  begin
+    insert into public."EquipmentServices" ("providerId", visible) values (provider_id, true);
+    raise exception 'Starter allowed a sixth publication';
+  exception when check_violation then null;
+  end;
+  begin
+    update public."EquipmentServices" set visible = true where not visible;
+    raise exception 'A draft bypassed the limit';
+  exception when check_violation then null;
+  end;
+  update public."EquipmentServices" set visible = false where id = 1;
+  update public."EquipmentServices" set visible = true where id = 6;
+end;
+$$;
+
+set local role service_role;
+update public."Provider" set subscription_plan_id = 'pro';
+insert into public."EquipmentServices" ("providerId", visible)
+  select id, true from public."Provider" cross join generate_series(1, 16);
+update public."Provider" set subscription_plan_id = 'plus';
+
+set local role authenticated;
+do $$
+begin
+  update public."EquipmentServices" set name = 'Edited' where visible;
+  assert (select count(*) from public."EquipmentServices" where visible and name = 'Edited') = 21;
+  begin
+    update public."EquipmentServices" set visible = true where not visible;
+    raise exception 'Downgrade allowed additional publications';
+  exception when check_violation then null;
+  end;
+end;
+$$;
+
+set local role service_role;
+update public."SubscriptionPlans" set max_offers = 22 where id = 'plus';
+set local role authenticated;
+update public."EquipmentServices" set visible = true where not visible;
+rollback;

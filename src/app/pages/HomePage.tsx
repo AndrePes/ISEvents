@@ -26,6 +26,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popove
 import { EVENT_TYPES } from "../types";
 import { useAuth } from "../lib/auth";
 import { ProviderRegistrationModal } from "../components/ProviderRegistrationModal";
+import { SubscriptionPlans } from "../components/SubscriptionPlans";
 
 const HOW_IT_WORKS = [
   {
@@ -124,6 +125,9 @@ export function HomePage() {
           <div className="hidden md:flex items-center gap-6 text-white/80 text-sm">
             <a href="#wie-es-funktioniert" className="hover:text-white transition-colors">
               Wie es funktioniert
+            </a>
+            <a href="#abos" className="hover:text-white transition-colors">
+              Abos
             </a>
             <a href="#kontakt" className="hover:text-white transition-colors">
               Kontakt
@@ -491,6 +495,8 @@ export function HomePage() {
           </button>
         </div>
       </section>
+
+      <SubscriptionPlans onRegister={user ? undefined : () => setRegistrationOpen(true)} />
 
       {/* Footer */}
       <footer id="kontakt" className="bg-slate-950 text-white/50 py-10 px-6 text-center text-sm">
