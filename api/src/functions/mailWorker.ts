@@ -1,29 +1,16 @@
 import { app, InvocationContext } from "@azure/functions";
-import { EmailClient } from "@azure/communication-email";
-import { createClient } from "@supabase/supabase-js";
+import { createHash } from "node:crypto";
+import { getSupabaseAdmin, requiredSetting } from "../settings";
+import { escapeHtml } from "../emailHtml";
+import { createBirdSender } from "../birdEmail";
 import { BookingRequestMessage, MailItem } from "./types";
-
-function requiredSetting(name: string, fallbackName?: string): string {
-  const value = process.env[name] ?? (fallbackName ? process.env[fallbackName] : undefined);
-  if (!value) throw new Error(`${name} missing`);
-  return value;
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#039;");
-}
 
 function parseMessage(queueEntry: unknown): BookingRequestMessage {
   const parsed = typeof queueEntry === "string" ? JSON.parse(queueEntry) : queueEntry;
   if (!parsed || typeof parsed !== "object") throw new Error("Invalid queue message");
 
   const message = parsed as BookingRequestMessage;
-  if (message.version !== 1 || !message.bookingRequestId || !message.customer || !Array.isArray(message.items)) {
+  if (![1, 2].includes(message.version) || !message.bookingRequestId || !message.customer || !Array.isArray(message.items)) {
     throw new Error("Unsupported queue message");
   }
   return message;
@@ -72,9 +59,7 @@ function renderCustomerMail(message: BookingRequestMessage): string {
 
 export async function mailWorker(queueEntry: unknown, context: InvocationContext): Promise<void> {
   const message = parseMessage(queueEntry);
-  const supabase = createClient(requiredSetting("SUPABASE_URL"), requiredSetting("SUPABASE_SECRET_KEY"), {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+  const supabase = getSupabaseAdmin();
 
   const { data: requestRow, error: readError } = await supabase
     .from("BookingRequests")
@@ -94,40 +79,35 @@ export async function mailWorker(queueEntry: unknown, context: InvocationContext
   if (processingError) throw new Error(`Booking request could not be claimed: ${processingError.message}`);
 
   try {
-    const emailClient = new EmailClient(
-      requiredSetting("COMMUNICATION_SERVICES_CONNECTION_STRING", "ACS_CONNECTION_STRING")
-    );
-    const senderAddress = requiredSetting("EMAIL_SENDER", "SENDER_ADDRESS");
     const itemsByProvider = new Map<string, MailItem[]>();
     for (const item of message.items) {
-      const providerItems = itemsByProvider.get(item.provider.email) ?? [];
+      const key = message.version === 1 ? item.provider.email : item.provider.id;
+      if (!key) throw new Error("Missing provider in queue message");
+      const providerItems = itemsByProvider.get(key) ?? [];
       providerItems.push(item);
-      itemsByProvider.set(item.provider.email, providerItems);
+      itemsByProvider.set(key, providerItems);
     }
 
-    const sends = [...itemsByProvider.entries()].map(async ([email, items]) => {
-      const poller = await emailClient.beginSend({
-        senderAddress,
-        recipients: { to: [{ address: email }] },
-        content: { subject: "ISEvents – Neue Anfrage", html: renderProviderMail(message, items) },
+    if (message.version === 2) {
+      const rows = [...itemsByProvider].map(([providerId, items]) => ({
+        booking_request_id: message.bookingRequestId, provider_id: providerId, provider_name: items[0].provider.name,
+        customer_name: message.customer.name, customer_email: message.customer.email, customer_phone: message.customer.phone,
+        date_from: message.dateFrom, date_to: message.dateTo, offers: items.map(({ id, name }) => ({ id, name })),
+      }));
+      const { error } = await supabase.from("ProviderRequests").upsert(rows, {
+        onConflict: "booking_request_id,provider_id", ignoreDuplicates: true,
       });
-      const result = await poller.pollUntilDone();
-      if (result.status !== "Succeeded") {
-        throw new Error(`Provider email failed: ${result.error?.message ?? result.status}`);
-      }
-    });
+      if (error) throw new Error(`Provider requests could not be saved: ${error.message}`);
+    }
 
-    sends.push((async () => {
-      const poller = await emailClient.beginSend({
-        senderAddress,
-        recipients: { to: [{ address: message.customer.email }] },
-        content: { subject: "ISEvents – Ihre Anfrage", html: renderCustomerMail(message) },
-      });
-      const result = await poller.pollUntilDone();
-      if (result.status !== "Succeeded") {
-        throw new Error(`Customer email failed: ${result.error?.message ?? result.status}`);
-      }
-    })());
+    const sendEmail = createBirdSender(requiredSetting("BIRD_API_KEY"), requiredSetting("EMAIL_SENDER", "SENDER_ADDRESS"));
+    const sends = [...itemsByProvider.entries()].map(([key, items]) => {
+      const providerKey = createHash("sha256").update(key).digest("hex");
+      return sendEmail(items[0].provider.email, "ISEvents – Neue Anfrage", renderProviderMail(message, items),
+        `booking-provider/${message.bookingRequestId}/${providerKey}`);
+    });
+    sends.push(sendEmail(message.customer.email, "ISEvents – Ihre Anfrage", renderCustomerMail(message),
+      `booking-customer/${message.bookingRequestId}`));
 
     await Promise.all(sends);
 

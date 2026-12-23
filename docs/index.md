@@ -5,7 +5,7 @@ Instead of contacting multiple providers individually, customers can create a si
 
 The platform is initially focused on providers in the **Isenbüttel and Gifhorn region in Germany**, while its architecture is designed to support future expansion into additional regions.
 
-ISEvents is built as a modern cloud-based web application using **TypeScript, React, Vite, Microsoft Azure, and Supabase**. Microsoft Azure provides the hosting, API, business logic, and communication infrastructure, while Supabase is used as the central PostgreSQL database and can also provide services such as authentication, storage, real-time functionality, and Row Level Security.
+ISEvents is built using **TypeScript, React, Vite, Microsoft Azure, Supabase, and Bird**. Azure hosts the application and runs the API and booking worker. Bird sends booking emails to providers and customers. Supabase provides the central PostgreSQL database and supports authentication, storage, real-time functionality, and Row Level Security.
 
 The long-term vision of ISEvents is to create an easy-to-use digital ecosystem for event planning, where customers can discover and request equipment and services, providers can manage incoming requests and bookings, and intelligent features such as conversational AI can further simplify the booking process.
 

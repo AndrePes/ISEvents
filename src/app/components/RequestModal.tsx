@@ -39,11 +39,7 @@ interface SendMailRequest {
   eventType: string;
   guestCount: string;
   message: string;
-  items: Array<
-    Pick<EventItem, "id" | "name" | "description" | "pricePerEvent" | "priceUnit"> & {
-      provider: Pick<EventItem["provider"], "name" | "email">;
-    }
-  >;
+  items: Array<Pick<EventItem, "id">>;
 }
 
 function formatDateDE(dateStr: string): string {
@@ -110,14 +106,7 @@ export function RequestModal({
         eventType,
         guestCount: form.guestCount,
         message: form.message,
-        items: selectedItems.map((item) => ({
-          id: item.id,
-          name: item.name,
-          description: item.description,
-          pricePerEvent: item.pricePerEvent,
-          priceUnit: item.priceUnit,
-          provider: { name: item.provider.name, email: item.provider.email },
-        })),
+        items: selectedItems.map(({ id }) => ({ id })),
       };
 
       const response = await fetch("/api/sendMail", {

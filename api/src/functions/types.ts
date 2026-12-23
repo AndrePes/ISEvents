@@ -31,7 +31,7 @@ export interface MailItem {
   description: string;
   pricePerEvent: number;
   priceUnit: string;
-  provider: Pick<Provider, "name" | "email">;
+  provider: Pick<Provider, "id" | "name" | "email">;
 }
 
 export interface CreateBookingRequestBody {
@@ -49,6 +49,6 @@ export interface CreateBookingRequestBody {
 }
 
 export interface BookingRequestMessage extends CreateBookingRequestBody {
-  version: 1;
+  version: 1 | 2;
   bookingRequestId: string;
 }

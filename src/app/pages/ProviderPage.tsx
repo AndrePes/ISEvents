@@ -11,6 +11,9 @@ import {
   X,
 } from "lucide-react";
 import { Checkbox } from "../components/ui/checkbox";
+import { ProviderRequests } from "../components/ProviderRequests";
+import { ProviderSubscription } from "../components/SubscriptionPlans";
+import { canPublishOffer, fetchSubscriptionPlans, type SubscriptionPlan } from "../lib/subscriptions";
 import {
   Table,
   TableBody,
@@ -85,7 +88,7 @@ function fromTextList(value: string): string[] {
 function toOfferForm(offer: EquipmentServiceRow): ProviderOfferFormValues {
   return {
     id: offer.id,
-    visible: offer.visible ?? true,
+    visible: offer.visible === true,
     name: offer.name ?? "",
     category: offer.category === "Dienstleistung" ? "Dienstleistung" : "Ausstattung",
     subcategory: offer.subcategory ?? "",
@@ -110,10 +113,12 @@ function formatPrice(offer: EquipmentServiceRow): string {
 
 function OfferModal({
   offer,
+  canPublish,
   onClose,
   onSave,
 }: {
   offer: ProviderOfferFormValues;
+  canPublish: boolean;
   onClose: () => void;
   onSave: (offer: ProviderOfferFormValues) => Promise<void>;
 }) {
@@ -306,11 +311,19 @@ function OfferModal({
           <label className="flex items-center gap-3 rounded-xl border border-slate-200 px-3 py-3">
             <Checkbox
               checked={form.visible}
+              disabled={!canPublish}
               onCheckedChange={(checked) =>
                 setForm((current) => ({ ...current, visible: checked === true }))
               }
             />
-            <span className="text-sm text-slate-700">Im Katalog sichtbar</span>
+            <span className="text-sm text-slate-700">
+              Im Katalog sichtbar
+              {!canPublish && (
+                <span className="block text-xs text-slate-500">
+                  Kein Katalogplatz verfügbar. Das Angebot bleibt ausgeblendet.
+                </span>
+              )}
+            </span>
           </label>
         </div>
 
@@ -341,9 +354,10 @@ function OfferModal({
 
 export function ProviderPage() {
   const navigate = useNavigate();
-  const { user, loading: authLoading, signOut } = useAuth();
+  const { user, session, loading: authLoading, signOut } = useAuth();
   const [profile, setProfile] = useState<ProfileForm>(EMPTY_PROFILE);
   const [offers, setOffers] = useState<EquipmentServiceRow[]>([]);
+  const [plan, setPlan] = useState<SubscriptionPlan | null>(null);
   const [selectedOfferIds, setSelectedOfferIds] = useState<Array<string | number>>([]);
   const [editingOffer, setEditingOffer] = useState<ProviderOfferFormValues | null>(null);
   const [pageLoading, setPageLoading] = useState(true);
@@ -362,11 +376,13 @@ export function ProviderPage() {
     setError("");
 
     try {
-      const [providerProfile, providerOffers] = await Promise.all([
+      const [providerProfile, providerOffers, plans] = await Promise.all([
         fetchProviderProfile(providerId),
         fetchProviderOffers(providerId),
+        fetchSubscriptionPlans().catch(() => null),
       ]);
 
+      setPlan(plans?.find((item) => item.id === providerProfile?.subscription_plan_id) ?? null);
       setProfile({
         name: providerProfile?.name ?? "",
         email: providerProfile?.email ?? user?.email ?? "",
@@ -398,6 +414,9 @@ export function ProviderPage() {
     () => offers.length > 0 && selectedOfferIds.length === offers.length,
     [offers.length, selectedOfferIds.length]
   );
+
+  const visibleCount = offers.filter((offer) => offer.visible === true).length;
+  const hasSpace = canPublishOffer(plan, visibleCount);
 
   const handleProfileSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -537,6 +556,8 @@ export function ProviderPage() {
           </div>
         )}
 
+        <ProviderSubscription plan={plan} visibleCount={visibleCount} />
+
         <form
           onSubmit={handleProfileSubmit}
           className="mb-8 rounded-2xl border border-slate-100 bg-white p-6 shadow-sm"
@@ -603,6 +624,13 @@ export function ProviderPage() {
               </p>
             </div>
           </div>
+
+          {plan && !hasSpace && (
+            <p className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              {visibleCount === plan.max_offers ? "Alle Katalogplätze sind belegt." : "Sie haben Ihr Kataloglimit überschritten."}{" "}
+              Blenden Sie Angebote aus oder wechseln Sie den Tarif, um weitere zu veröffentlichen.
+            </p>
+          )}
 
           <Table>
             <TableHeader>
@@ -681,11 +709,11 @@ export function ProviderPage() {
           <div className="mt-5 flex flex-col gap-3 sm:flex-row">
             <button
               type="button"
-              onClick={() => setEditingOffer(EMPTY_OFFER)}
+              onClick={() => setEditingOffer({ ...EMPTY_OFFER, visible: hasSpace })}
               className="flex items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-amber-600"
             >
               <Plus className="h-4 w-4" />
-              Hinzufügen
+              {hasSpace ? "Hinzufügen" : "Ausgeblendet hinzufügen"}
             </button>
             <button
               type="button"
@@ -698,11 +726,13 @@ export function ProviderPage() {
             </button>
           </div>
         </section>
+        {user && session && <ProviderRequests key={user.id} providerId={user.id} token={session.access_token} />}
       </main>
 
       {editingOffer && (
         <OfferModal
           offer={editingOffer}
+          canPublish={editingOffer.visible || hasSpace}
           onClose={() => setEditingOffer(null)}
           onSave={handleSaveOffer}
         />

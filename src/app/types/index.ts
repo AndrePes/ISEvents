@@ -28,6 +28,7 @@ export interface EventItem {
 
 export interface ProviderRow {
   id: string;
+  subscription_plan_id: string;
   created_at: string | null;
   name: string | null;
   street: string | null;
