@@ -12,7 +12,8 @@ export default defineConfig({
   ],
   server: {
     proxy: {
-      "/api": {
+      // Shared TypeScript modules are served by Vite, HTTP endpoints by Azure Functions.
+      "^/api/(?!src/)": {
         target: "http://localhost:7071",
         changeOrigin: true
       }

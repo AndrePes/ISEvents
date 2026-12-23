@@ -1,3 +1,4 @@
+import { LegalLinks } from "../components/LegalLinks";
 import { useState } from "react";
 import { Link } from "react-router";
 import { ArrowRight } from "lucide-react";
@@ -36,8 +37,8 @@ export function ProvidersInfoPage() {
         <SubscriptionPlans onRegister={user ? undefined : register} />
       </main>
       <footer className="border-t border-line">
-        <div className="page-width py-5">
-          <Link className="text-sm text-brand-dark underline underline-offset-4" to="/datenschutz">Datenschutz</Link>
+        <div className="page-width py-5 text-sm text-brand-dark">
+          <LegalLinks />
         </div>
       </footer>
       {registering && <ProviderRegistrationModal onClose={() => setRegistering(false)} />}

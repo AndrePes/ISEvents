@@ -1,4 +1,5 @@
-import { Link, useSearchParams, useNavigate } from "react-router";
+import { LegalLinks } from "../components/LegalLinks";
+import { useSearchParams, useNavigate } from "react-router";
 import { useMemo } from "react";
 import { format, parseISO } from "date-fns";
 import { de } from "date-fns/locale";
@@ -59,7 +60,7 @@ export function SuccessPage() {
       </div>
       <div className="flex flex-wrap justify-center gap-x-6 gap-y-3 text-brand-dark">
         <a href="mailto:info@isevents.de" className="underline">info@isevents.de</a>
-        <Link to="/datenschutz" className="underline">Datenschutz</Link>
+        <LegalLinks />
       </div>
     </main>
   );

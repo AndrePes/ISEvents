@@ -13,7 +13,7 @@ import { de } from "date-fns/locale";
 import { EventItem } from "../types";
 import { ItemCard } from "../components/ItemCard";
 import { RequestModal } from "../components/RequestModal";
-import { PrivacyLink } from "../components/PrivacyLink";
+import { LegalLinks } from "../components/LegalLinks";
 import { fetchCatalogItems } from "../lib/catalogRepository";
 
 type FilterTab = "Alle" | "Ausstattung" | "Dienstleistung";
@@ -263,7 +263,7 @@ export function CatalogPage() {
             )}
           </>
         )}
-        <div className="mt-10"><PrivacyLink /></div>
+        <div className="mt-10"><LegalLinks newTab /></div>
       </main>
 
       {selectedItems.length > 0 && (

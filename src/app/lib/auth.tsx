@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { getSupabaseClient } from "./supabase";
+import { legalAcceptance } from "../../../api/src/legalDocuments";
 
 interface AuthContextValue {
   session: Session | null;
@@ -16,7 +17,8 @@ interface AuthContextValue {
       street: string;
       city: string;
       cityCode: string;
-    }
+    },
+    termsAccepted: boolean
   ) => Promise<{ needsEmailConfirmation: boolean }>;
   signOut: () => Promise<void>;
 }
@@ -70,7 +72,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           throw new Error(error.message);
         }
       },
-      async signUpProvider(email, password, profile) {
+      async signUpProvider(email, password, profile, termsAccepted) {
+        if (!termsAccepted) throw new Error("Bitte bestätigen Sie AGB und Datenschutzhinweise.");
         const { data, error } = await supabase.auth.signUp({
           email,
           password,
@@ -81,6 +84,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               provider_street: profile.street,
               provider_city: profile.city,
               provider_city_code: profile.cityCode,
+              legal_acceptance: legalAcceptance(termsAccepted),
             },
           },
         });

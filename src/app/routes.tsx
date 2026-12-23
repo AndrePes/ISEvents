@@ -15,6 +15,14 @@ export const router = createBrowserRouter([
     hydrateFallbackElement: <p role="status" className="page-width py-10">Seite wird geladen …</p>,
     children: [
       {
+        path: "agb",
+        lazy: async () => ({ Component: (await import("./pages/TermsPage")).TermsPage }),
+      },
+      {
+        path: "impressum",
+        lazy: async () => ({ Component: (await import("./pages/ImprintPage")).ImprintPage }),
+      },
+      {
         path: "datenschutz",
         lazy: async () => ({ Component: (await import("./pages/PrivacyPage")).PrivacyPage }),
       },
