@@ -2,6 +2,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./ui/dial
 import { FormEvent, useState } from "react";
 import { CheckCircle2, Loader2, Mail, Phone, User } from "lucide-react";
 import { useAuth } from "../lib/auth";
+import { PrivacyLink } from "./PrivacyLink";
 
 interface ProviderRegistrationModalProps {
   onClose: () => void;
@@ -169,6 +170,10 @@ export function ProviderRegistrationModal({ onClose }: ProviderRegistrationModal
             </div>
 
             {error && <p className="text-sm text-red-500">{error}</p>}
+            <p className="text-sm text-copy">
+              Für Ihr Konto benötigen wir Name, E-Mail, Passwort und Telefon. Bei sichtbaren Angeboten
+              sind Ihr Anbietername und Ihr Ort öffentlich. <PrivacyLink />
+            </p>
 
             <button
               type="submit"

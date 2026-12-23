@@ -1,4 +1,5 @@
-import { createBrowserRouter } from "react-router";
+import { createBrowserRouter, Outlet } from "react-router";
+import { AuthProvider } from "./lib/auth";
 import { Root } from "./pages/Root";
 import { HomePage } from "./pages/HomePage";
 import { CatalogPage } from "./pages/CatalogPage";
@@ -11,13 +12,23 @@ export const router = createBrowserRouter([
   {
     path: "/",
     Component: Root,
+    hydrateFallbackElement: <p role="status" className="page-width py-10">Seite wird geladen …</p>,
     children: [
-      { index: true, Component: HomePage },
-      { path: "catalog", Component: CatalogPage },
-      { path: "login", Component: LoginPage },
-      { path: "anbieter", Component: ProvidersInfoPage },
-      { path: "profile", Component: ProviderPage },
-      { path: "success", Component: SuccessPage },
+      {
+        path: "datenschutz",
+        lazy: async () => ({ Component: (await import("./pages/PrivacyPage")).PrivacyPage }),
+      },
+      {
+        element: <AuthProvider><Outlet /></AuthProvider>,
+        children: [
+          { index: true, Component: HomePage },
+          { path: "catalog", Component: CatalogPage },
+          { path: "login", Component: LoginPage },
+          { path: "anbieter", Component: ProvidersInfoPage },
+          { path: "profile", Component: ProviderPage },
+          { path: "success", Component: SuccessPage },
+        ],
+      },
     ],
   },
 ]);

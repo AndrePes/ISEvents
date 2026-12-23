@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ImagePlus, Loader2, Trash2 } from "lucide-react";
 import { compressPhoto, photoUrl, type Photo } from "../lib/catalogPhotos";
+import { PrivacyLink } from "./PrivacyLink";
 
 function Preview({ photo }: { photo: Photo }) {
   const [url, setUrl] = useState("");
@@ -98,6 +99,7 @@ export function PhotoEditor({ photos, legacyUrl, limit, onChange, busy, onBusy }
       {!limit && <p role="alert" className="text-sm">Bitte laden Sie Ihr Abo neu, um Fotos hinzuzufügen.</p>}
       {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
       <p className="mt-2 text-xs text-copy">Änderungen werden beim Speichern übernommen. Auch bei ausgeblendeten Angeboten sind hochgeladene Fotos über den direkten Link öffentlich abrufbar.</p>
+      <PrivacyLink />
     </fieldset>
   );
 }

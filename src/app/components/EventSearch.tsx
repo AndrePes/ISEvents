@@ -7,6 +7,7 @@ import { DateRangePicker } from "./ui/calendar";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "./ui/dialog";
 import { useIsMobile } from "./ui/use-mobile";
 import { EVENT_TYPES } from "../types";
+import { PrivacyLink } from "./PrivacyLink";
 
 export function EventTypeField({ value, onChange }: {
   value: string;
@@ -90,6 +91,9 @@ export function EventSearch({ offer, onClose }: {
             <button disabled={!range} className="min-h-10 text-brand-dark underline disabled:opacity-50" onClick={() => setRange(undefined)}>Zurücksetzen</button>
           </div>
           <EventTypeField value={eventType} onChange={setEventType} />
+          <p className="max-w-sm text-sm text-copy">
+            Zeitraum und gewählter Anlass erscheinen in der Webadresse. <PrivacyLink />
+          </p>
           <button disabled={!range?.from} className="action" onClick={search}>
             {offer ? "Verfügbarkeit prüfen" : "Angebote finden"} <ArrowRight size={20} />
           </button>

@@ -138,6 +138,7 @@ export function HomePage() {
           </div>
           <Link className="inline-flex items-center gap-2 hover:underline" to="/anbieter">Anbieter werden <ArrowUpRight size={18} /></Link>
           <Link className="hover:underline" to="/anbieter#abos">Abos vergleichen</Link>
+          <Link className="hover:underline" to="/datenschutz">Datenschutz</Link>
           <span className="text-sm">© {new Date().getFullYear()} ISEvents</span>
         </div>
       </footer>

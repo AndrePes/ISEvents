@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Send, Loader2, User, Mail, Phone, MessageSquare } from "lucide-react";
 import { EventItem } from "../types";
 import { useAuth } from "../lib/auth";
+import { PrivacyLink } from "./PrivacyLink";
 
 interface RequestModalProps {
   selectedItems: EventItem[];
@@ -269,8 +270,9 @@ export function RequestModal({
           </div>
 
           <p className="text-sm text-copy">
-            * Pflichtfelder. Ihre Anfrage wird direkt an die Anbieter der
-            ausgewählten Leistungen weitergeleitet.
+            * Pflichtfelder. Alle ausgewählten Anbieter erhalten Ihre Kontaktdaten und
+            Angaben zur Feier einschließlich Ihrer Nachricht. Bitte geben Sie keine
+            sensiblen Daten wie Gesundheitsangaben an. <PrivacyLink />
           </p>
         </form>
         <div className="border-t border-line p-4 sm:px-6">

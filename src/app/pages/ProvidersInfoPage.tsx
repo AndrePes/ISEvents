@@ -35,6 +35,11 @@ export function ProvidersInfoPage() {
         </div>
         <SubscriptionPlans onRegister={user ? undefined : register} />
       </main>
+      <footer className="border-t border-line">
+        <div className="page-width py-5">
+          <Link className="text-sm text-brand-dark underline underline-offset-4" to="/datenschutz">Datenschutz</Link>
+        </div>
+      </footer>
       {registering && <ProviderRegistrationModal onClose={() => setRegistering(false)} />}
     </>
   );
