@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { ArrowRight, Headphones, Layers, Mail } from "lucide-react";
+import { ArrowRight, Headphones, ImageIcon, Layers, Mail } from "lucide-react";
 import { fetchSubscriptionPlans, type SubscriptionPlan } from "../lib/subscriptions";
 
 const euros = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" });
@@ -8,6 +8,10 @@ const euros = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR
 function PlanBenefits({ plan }: { plan: SubscriptionPlan }) {
   return (
     <>
+      <li className="flex items-center gap-2">
+        <ImageIcon aria-hidden className="size-4 shrink-0" />
+        {plan.max_photos_per_offer} {plan.max_photos_per_offer === 1 ? "Foto" : "Fotos"} pro Angebot
+      </li>
       <li className="flex items-center gap-2">
         <Mail aria-hidden className="size-4 shrink-0" />
         E-Mail-Benachrichtigungen
@@ -24,16 +28,16 @@ function PlanCard({ plan }: { plan: SubscriptionPlan }) {
   const featured = plan.id === "plus";
   const limit = plan.max_offers;
   return (
-    <article className={`rounded-2xl border p-6 shadow-sm lg:p-8 ${
-      featured ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-900"
+    <article className={`rounded-lg border p-6 shadow-sm lg:p-8 ${
+      featured ? "border-navy bg-navy text-white" : "border-slate-200 bg-white text-navy"
     }`}>
-      <h3 className="font-playfair text-2xl font-bold">{plan.name}</h3>
+      <h3 className="text-2xl font-bold">{plan.name}</h3>
       <p className={`mt-1 text-sm ${featured ? "text-slate-300" : "text-slate-600"}`}>
         {plan.audience}
       </p>
       <div className="my-7 md:min-h-20">
         <p>
-          <span className={`text-4xl font-semibold tracking-tight ${featured ? "text-amber-400" : ""}`}>
+          <span className={`text-4xl font-semibold tracking-tight ${featured ? "text-brand-gold" : ""}`}>
             {euros.format(plan.monthly_price)}
           </span>
           <span className="ml-2 text-sm">/ Monat</span>
@@ -75,11 +79,11 @@ export function SubscriptionPlans({ onRegister }: { onRegister?: () => void }) {
   }, [failed]);
 
   return (
-    <section id="abos" className="bg-slate-50 px-4 py-20">
+    <section id="abos" className="bg-surface px-4 py-20">
       <div className="mx-auto max-w-5xl">
         <div className="mb-10 text-center">
-          <span className="mb-3 inline-block text-sm font-medium text-amber-700">FÜR ANBIETER</span>
-          <h2 className="font-playfair text-[clamp(1.8rem,4vw,2.8rem)] font-bold text-slate-900">
+          <span className="mb-3 inline-block text-sm font-medium text-brand-dark">FÜR ANBIETER</span>
+          <h2 className="text-[clamp(1.8rem,4vw,2.8rem)] font-bold text-navy">
             Abos im Vergleich
           </h2>
         </div>
@@ -100,7 +104,7 @@ export function SubscriptionPlans({ onRegister }: { onRegister?: () => void }) {
                 <button
                   type="button"
                   onClick={onRegister}
-                  className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-6 py-3 font-medium text-slate-950 hover:bg-amber-400"
+                  className="inline-flex items-center gap-2 rounded-md bg-brand-blue px-6 py-3 font-bold text-white hover:bg-brand-dark"
                 >
                   Anbieter werden <ArrowRight className="size-4" />
                 </button>
@@ -126,7 +130,7 @@ export function ProviderSubscription({ plan, visibleCount }: {
 }) {
   if (!plan) {
     return (
-      <p role="alert" className="mb-6 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
+      <p role="alert" className="mb-6 rounded-md bg-tint p-4 text-sm text-navy">
         Ihr Abo konnte nicht geladen werden. Laden Sie die Seite neu, um weitere Angebote zu veröffentlichen.
       </p>
     );
@@ -134,9 +138,9 @@ export function ProviderSubscription({ plan, visibleCount }: {
 
   const limit = plan.max_offers;
   return (
-    <section className="mb-8 grid items-center gap-6 rounded-2xl bg-slate-900 p-6 text-white md:grid-cols-3">
+    <section className="mb-8 grid items-center gap-6 rounded-lg bg-navy p-6 text-white md:grid-cols-3">
       <div>
-        <h2 className="font-playfair font-semibold">Mein Abo · <span className="text-amber-400">{plan.name}</span></h2>
+        <h2 className="font-semibold">Mein Abo · <span className="text-brand-gold">{plan.name}</span></h2>
         <p className="mt-1 text-sm text-slate-200">
           {euros.format(plan.monthly_price)} / Monat
           {plan.yearly_price !== null && <> oder {euros.format(plan.yearly_price)} / Jahr</>}
@@ -152,13 +156,13 @@ export function ProviderSubscription({ plan, visibleCount }: {
           <p className="mt-1 text-slate-300">Unbegrenzt viele Angebote</p>
         ) : (
           <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-700" aria-hidden>
-            <div className="h-full bg-amber-400" style={{ width: `${limit ? Math.min(100, visibleCount * 100 / limit) : 100}%` }} />
+            <div className="h-full bg-brand-gold" style={{ width: `${limit ? Math.min(100, visibleCount * 100 / limit) : 100}%` }} />
           </div>
         )}
       </div>
       <div className="text-sm md:justify-self-end">
         <ul className="mb-2 space-y-1 text-slate-200"><PlanBenefits plan={plan} /></ul>
-        <Link to="/#abos" className="text-amber-400 hover:underline">Tarife vergleichen →</Link>
+        <Link to="/anbieter#abos" className="text-brand-gold hover:underline">Tarife vergleichen →</Link>
       </div>
     </section>
   );

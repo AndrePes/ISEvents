@@ -6,6 +6,7 @@ export interface SubscriptionPlan {
   audience: string;
   monthly_price: number;
   yearly_price: number | null;
+  max_photos_per_offer: number;
   max_offers: number | null;
   priority_support: boolean;
 }
@@ -13,7 +14,7 @@ export interface SubscriptionPlan {
 export async function fetchSubscriptionPlans(): Promise<SubscriptionPlan[]> {
   const { data, error } = await getSupabaseClient()
     .from("SubscriptionPlans")
-    .select("id, name, audience, monthly_price, yearly_price, max_offers, priority_support")
+    .select("id, name, audience, monthly_price, yearly_price, max_offers, max_photos_per_offer, priority_support")
     .order("sort_order");
 
   if (error || !data?.length) {

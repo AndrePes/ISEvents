@@ -1,0 +1,132 @@
+-- Only in a disposable database. Mock Supabase auth and Storage metadata.
+\set ON_ERROR_STOP on
+create role anon;
+create role authenticated;
+create role service_role bypassrls;
+create schema auth;
+create function auth.uid() returns uuid language sql stable as $$
+  select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+$$;
+create schema storage;
+grant usage on schema auth, storage to authenticated, anon;
+create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
+create table storage.objects(bucket_id text, name text, unique(bucket_id, name));
+alter table storage.objects enable row level security;
+grant select,insert,delete on storage.objects to authenticated;
+create table public."Provider" (id uuid primary key);
+create table public."EquipmentServices" (
+  id bigint primary key, "providerId" uuid, visible boolean, name text, category text, subcategory text,
+  description text, price numeric, "priceUnit" text, "suitableFor" jsonb, highlights json,
+  "bookedDates" json, "imageUrl" text
+);
+grant select on public."Provider", public."EquipmentServices" to anon, authenticated;
+grant update,delete on public."EquipmentServices" to authenticated;
+insert into public."Provider" values ('00000000-0000-0000-0000-000000000001');
+insert into public."EquipmentServices"(id,"providerId",visible) select 1,id,false from public."Provider";
+\ir ../migrations/202612220001_provider_subscriptions.sql
+\ir ../migrations/20261223070117_catalog_images.sql
+
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+do $$
+declare
+  photo public."EquipmentServiceImages";
+  replacement uuid;
+begin
+  assert (select array_agg(max_photos_per_offer order by sort_order) from public."SubscriptionPlans") = array[1,5,10];
+  insert into public."EquipmentServiceImages" ("equipmentServiceId") values (1) returning * into photo;
+  begin
+    insert into public."EquipmentServiceImages" ("equipmentServiceId") values (1);
+    raise exception 'Starter allowed a second reservation';
+  exception when check_violation then null; end;
+  begin
+    insert into storage.objects values ('catalog-images', photo."storagePath" || '-original.webp');
+    raise exception 'Invalid variant accepted';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.save_catalog_offer(1,'{"visible":true}', '{}', array[photo.id]);
+    raise exception 'Incomplete upload accepted';
+  exception when check_violation then null; end;
+  assert not (select visible from public."EquipmentServices" where id=1);
+  insert into storage.objects select 'catalog-images',photo."storagePath"||'-'||v||'.webp'
+    from unnest(array['thumbnail','medium','large']) v;
+  perform public.save_catalog_offer(1,'{"visible":true}', '{}', array[photo.id]);
+  assert (select "isCover" from public."EquipmentServiceImages" where id=photo.id);
+  delete from storage.objects;
+  assert (select count(*)=3 from storage.objects);
+  insert into public."EquipmentServiceImages" ("equipmentServiceId") values (1) returning id into replacement;
+  begin
+    perform public.save_catalog_offer(1,'{"visible":true}', array[photo.id], array[photo.id,replacement]);
+    raise exception 'Starter accepted two images';
+  exception when check_violation then assert sqlerrm like '%Fotolimit%'; end;
+end; $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000002';
+do $$
+begin
+  assert (select count(*)=1 from public."EquipmentServiceImages");
+  begin
+    insert into public."EquipmentServiceImages" ("equipmentServiceId") values (1);
+    raise exception 'Foreign reservation accepted';
+  exception when check_violation or insufficient_privilege then null; end;
+  begin
+    perform public.save_catalog_offer(1,'{"visible":false}', '{}','{}');
+    raise exception 'Foreign update accepted';
+  exception when insufficient_privilege then null; end;
+end; $$;
+reset role;
+update public."Provider" set subscription_plan_id='plus';
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+insert into storage.objects select 'catalog-images',i."storagePath"||'-'||v||'.webp'
+  from public."EquipmentServiceImages" i cross join unnest(array['thumbnail','medium','large']) v
+  where i."sortOrder" is null;
+do $$
+declare
+  ids uuid[] := array(select id from public."EquipmentServiceImages" order by "sortOrder");
+begin
+  perform public.save_catalog_offer(1,'{"visible":true}',array[ids[1]],ids);
+  perform public.save_catalog_offer(1,'{"visible":false}',ids,array[ids[2],ids[1]]);
+  assert (select "isCover" from public."EquipmentServiceImages" where id=ids[2]);
+  begin
+    perform public.save_catalog_offer(1,'{"visible":true}',ids,ids);
+    raise exception 'Stale editor overwrote changes';
+  exception when raise_exception then assert sqlerrm like '%zwischenzeitlich%'; end;
+  assert not (select visible from public."EquipmentServices" where id=1);
+  begin
+    insert into public."EquipmentServiceImages" ("equipmentServiceId") select 1 from generate_series(1,6);
+    raise exception 'Plus allowed six simultaneous reservations';
+  exception when check_violation then null; end;
+end; $$;
+reset role;
+update public."Provider" set subscription_plan_id='starter';
+set request.jwt.claim.sub = '';
+set role anon;
+do $$ begin assert (select count(*)=0 from public."EquipmentServiceImages"); end; $$;
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+do $$
+declare ids uuid[] := array(select id from public."EquipmentServiceImages" order by "sortOrder");
+begin
+  perform public.save_catalog_offer(1,'{"visible":true}',ids,ids);
+  perform public.save_catalog_offer(1,'{"visible":true}',ids,array[ids[1]]);
+  delete from storage.objects;
+  assert (select count(*)=3 from storage.objects);
+  delete from public."EquipmentServices" where id=1;
+  delete from storage.objects;
+  assert (select count(*)=0 from storage.objects);
+end; $$;
+reset role;
+update public."Provider" set subscription_plan_id='pro';
+insert into public."EquipmentServices"(id,"providerId",visible) select 2,id,false from public."Provider";
+set role authenticated;
+insert into public."EquipmentServiceImages" ("equipmentServiceId") select 2 from generate_series(1,10);
+insert into storage.objects select 'catalog-images',i."storagePath"||'-'||v||'.webp'
+  from public."EquipmentServiceImages" i cross join unnest(array['thumbnail','medium','large']) v;
+select public.save_catalog_offer(2,'{"visible":true}', '{}',array(select id from public."EquipmentServiceImages"));
+set request.jwt.claim.sub = '';
+set role anon;
+do $$
+begin
+  assert (select count(*)=10 from public."EquipmentServiceImages");
+  assert (select count(*)=1 from public."EquipmentServiceImages" where "isCover");
+end; $$;

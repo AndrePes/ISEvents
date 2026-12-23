@@ -1,5 +1,8 @@
+import { differenceInCalendarDays, parseISO } from "date-fns";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
+import { EventTypeField } from "./EventSearch";
 import { useState } from "react";
-import { X, Send, CheckCircle2, Loader2, User, Mail, Phone, MessageSquare } from "lucide-react";
+import { Send, Loader2, User, Mail, Phone, MessageSquare } from "lucide-react";
 import { EventItem } from "../types";
 import { useAuth } from "../lib/auth";
 
@@ -9,7 +12,7 @@ interface RequestModalProps {
   dateTo: string;
   eventType: string;
   onClose: () => void;
-  onSuccess: () => void;
+  onSuccess: (eventType: string) => void;
 }
 
 interface FormState {
@@ -56,13 +59,6 @@ function formatDateRangeDE(dateFrom: string, dateTo: string): string {
   return dateFrom === dateTo ? formattedFrom : `${formattedFrom} - ${formattedTo}`;
 }
 
-function getDayCount(dateFrom: string, dateTo: string): number {
-  const from = new Date(dateFrom);
-  const to = new Date(dateTo);
-  const diffTime = Math.abs(to.getTime() - from.getTime());
-  return Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1; // +1 to include both start and end dates
-}
-
 export function RequestModal({
   selectedItems,
   dateFrom,
@@ -72,10 +68,11 @@ export function RequestModal({
   onSuccess,
 }: RequestModalProps) {
   const { session } = useAuth();
+  const days = differenceInCalendarDays(parseISO(dateTo), parseISO(dateFrom)) + 1;
   const [form, setForm] = useState<FormState>(INITIAL_FORM);
   const [errors, setErrors] = useState<Partial<FormState>>({});
   const [loading, setLoading] = useState(false);
-  const [sent, setSent] = useState(false);
+  const [occasion, setOccasion] = useState(eventType);
   const [submissionError, setSubmissionError] = useState<string | null>(null);
 
   const validate = (): boolean => {
@@ -103,7 +100,7 @@ export function RequestModal({
         customer: { name: form.name, email: form.email, phone: form.phone },
         dateFrom,
         dateTo,
-        eventType,
+        eventType: occasion,
         guestCount: form.guestCount,
         message: form.message,
         items: selectedItems.map(({ id }) => ({ id })),
@@ -122,8 +119,7 @@ export function RequestModal({
         const error = await response.json();
         throw new Error(error.error ?? "Unknown error");
       }
-      setSent(true);
-      onSuccess();
+      onSuccess(occasion);
     } catch (error) {
       console.error("Error sending emails:", error);
       setSubmissionError(
@@ -142,231 +138,152 @@ export function RequestModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center p-4">
-      {/* Backdrop */}
-      <div
-        className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"
-        onClick={onClose}
-      />
-
-      {/* Modal */}
-      <div className="relative w-full max-w-2xl bg-white rounded-2xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-5 border-b border-slate-100">
-          <div>
-            <h2
-              className="text-slate-900"
-              style={{ fontFamily: "'Playfair Display', serif", fontWeight: 600 }}
-            >
-              Anfrage senden
-            </h2>
-            <p className="text-slate-500 text-sm mt-0.5">
-              An {selectedItems.length}{" "}
-              {selectedItems.length === 1 ? "Anbieter" : "Anbieter"}
-            </p>
+    <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
+      <DialogContent className="flex max-h-[94dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+        <div className="border-b border-line p-4 pr-12 sm:p-6">
+          <DialogTitle className="text-2xl">Anfrage senden</DialogTitle>
+          <DialogDescription className="mt-2 text-copy">
+            {selectedItems.length} {selectedItems.length === 1 ? "Angebot" : "Angebote"} · {formatDateRangeDE(dateFrom, dateTo)} ({days} {days === 1 ? "Tag" : "Tage"})
+          </DialogDescription>
+        </div>
+        <form id="request-form" onSubmit={handleSubmit} className="space-y-5 overflow-y-auto p-4 sm:p-6">
+          {/* Selected items summary */}
+          <div className="bg-tint border border-tint rounded-md p-4">
+            <div className="text-xs font-medium text-brand-dark mb-2">
+              IHRE AUSWAHL ({selectedItems.length})
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {selectedItems.map((item) => (
+                <span
+                  key={item.id}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-line rounded-md [overflow-wrap:anywhere] text-sm text-slate-700"
+                >
+                  {item.name}
+                </span>
+              ))}
+            </div>
+            <p className="mt-2 text-sm text-copy">Abweichende Mietzeiten können Sie mit den Anbietern vereinbaren.</p>
           </div>
-          <button
-            onClick={onClose}
-            className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center hover:bg-slate-200 transition-colors"
-          >
-            <X className="w-4 h-4 text-slate-600" />
+
+          <EventTypeField value={occasion} onChange={setOccasion} />
+          {/* Form fields */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label htmlFor="request-name" className="block text-sm text-slate-700 mb-1.5">
+                Name *
+              </label>
+              <div className="relative">
+                <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-copy" />
+                <input
+                  type="text"
+                  id="request-name" required value={form.name}
+                  onChange={(e) => handleChange("name", e.target.value)}
+                  placeholder="Max Mustermann"
+                  className={`w-full pl-10 pr-4 py-2.5 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-brand-focus/30 transition-colors ${
+                    errors.name
+                      ? "border-red-300 focus:border-red-400"
+                      : "border-slate-200 focus:border-brand-focus"
+                  }`}
+                />
+              </div>
+              {errors.name && (
+                <p className="text-red-500 text-xs mt-1">{errors.name}</p>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="request-phone" className="block text-sm text-slate-700 mb-1.5">
+                Telefonnummer *
+              </label>
+              <div className="relative">
+                <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-copy" />
+                <input
+                  type="tel"
+                  id="request-phone" required value={form.phone}
+                  onChange={(e) => handleChange("phone", e.target.value)}
+                  placeholder="+49 170 1234567"
+                  className={`w-full pl-10 pr-4 py-2.5 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-brand-focus/30 transition-colors ${
+                    errors.phone
+                      ? "border-red-300 focus:border-red-400"
+                      : "border-slate-200 focus:border-brand-focus"
+                  }`}
+                />
+              </div>
+              {errors.phone && (
+                <p className="text-red-500 text-xs mt-1">{errors.phone}</p>
+              )}
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="request-email" className="block text-sm text-slate-700 mb-1.5">
+              E-Mail-Adresse *
+            </label>
+            <div className="relative">
+              <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-copy" />
+              <input
+                type="email"
+                id="request-email" required value={form.email}
+                onChange={(e) => handleChange("email", e.target.value)}
+                placeholder="max@beispiel.de"
+                className={`w-full pl-10 pr-4 py-2.5 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-brand-focus/30 transition-colors ${
+                  errors.email
+                    ? "border-red-300 focus:border-red-400"
+                    : "border-slate-200 focus:border-brand-focus"
+                }`}
+              />
+            </div>
+            {errors.email && (
+              <p className="text-red-500 text-xs mt-1">{errors.email}</p>
+            )}
+          </div>
+
+          <div>
+            <label htmlFor="request-guestCount" className="block text-sm text-slate-700 mb-1.5">
+              Anzahl der Gäste (ca.)
+            </label>
+            <input
+              type="number"
+              id="request-guestCount" value={form.guestCount}
+              onChange={(e) => handleChange("guestCount", e.target.value)}
+              placeholder="z.B. 80"
+              min="1"
+              className="w-full px-4 py-2.5 border border-slate-200 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-brand-focus/30 focus:border-brand-focus transition-colors"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="request-message" className="block text-sm text-slate-700 mb-1.5">
+              Nachricht / Besondere Wünsche
+            </label>
+            <div className="relative">
+              <MessageSquare className="absolute left-3 top-3 w-4 h-4 text-copy" />
+              <textarea
+                id="request-message" value={form.message}
+                onChange={(e) => handleChange("message", e.target.value)}
+                placeholder="Teilen Sie uns Ihre besonderen Wünsche mit..."
+                rows={3}
+                className="w-full pl-10 pr-4 py-2.5 border border-slate-200 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-brand-focus/30 focus:border-brand-focus transition-colors resize-none"
+              />
+            </div>
+          </div>
+
+          <p className="text-sm text-copy">
+            * Pflichtfelder. Ihre Anfrage wird direkt an die Anbieter der
+            ausgewählten Leistungen weitergeleitet.
+          </p>
+        </form>
+        <div className="border-t border-line p-4 sm:px-6">
+          {submissionError && <p role="alert" className="mb-2 text-sm text-red-600">{submissionError}</p>}
+          <button type="submit" form="request-form" disabled={loading} className="action w-full">
+            {loading ? (
+              <><Loader2 className="size-4 animate-spin" /> Wird gesendet …</>
+            ) : (
+              <><Send className="size-4" /> Anfrage senden</>
+            )}
           </button>
         </div>
-
-        {/* Body */}
-        <div className="overflow-y-auto flex-1">
-          {sent ? (
-            <div className="flex flex-col items-center justify-center py-16 px-6 text-center">
-              <div className="w-16 h-16 rounded-full bg-emerald-100 flex items-center justify-center mb-4">
-                <CheckCircle2 className="w-8 h-8 text-emerald-600" />
-              </div>
-              <h3
-                className="text-slate-900 mb-2"
-                style={{ fontFamily: "'Playfair Display', serif", fontWeight: 600 }}
-              >
-                Anfrage wird gesendet!
-              </h3>
-              <p className="text-slate-500 text-sm">
-                Ihre Anfrage wird an alle Anbieter weitergeleitet.
-              </p>
-            </div>
-          ) : (
-            <form onSubmit={handleSubmit} className="p-6 space-y-5">
-              {/* Selected items summary */}
-              <div className="bg-amber-50 border border-amber-100 rounded-xl p-4">
-                <div className="text-xs font-medium text-amber-700 mb-2">
-                  IHRE AUSWAHL ({selectedItems.length})
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {selectedItems.map((item) => (
-                    <span
-                      key={item.id}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-amber-200 rounded-full text-xs text-slate-700"
-                    >
-                      {item.name}
-                    </span>
-                  ))}
-                </div>
-                <div className="mt-2 text-xs text-amber-600">
-                  <span> Zeitraum: {formatDateRangeDE(dateFrom, dateTo)} ({getDayCount(dateFrom, dateTo)} Tage) · {eventType}</span>
-                  <br />
-
-                  <i> Für individuelle Mietdauer der einzelnen Angebote können gern mit dem Anbieter festgelegt werden.</i>
-                </div>
-              </div>
-
-              {/* Form fields */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm text-slate-700 mb-1.5">
-                    Name *
-                  </label>
-                  <div className="relative">
-                    <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                    <input
-                      type="text"
-                      value={form.name}
-                      onChange={(e) => handleChange("name", e.target.value)}
-                      placeholder="Max Mustermann"
-                      className={`w-full pl-10 pr-4 py-2.5 border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-400/30 transition-colors ${
-                        errors.name
-                          ? "border-red-300 focus:border-red-400"
-                          : "border-slate-200 focus:border-amber-400"
-                      }`}
-                    />
-                  </div>
-                  {errors.name && (
-                    <p className="text-red-500 text-xs mt-1">{errors.name}</p>
-                  )}
-                </div>
-
-                <div>
-                  <label className="block text-sm text-slate-700 mb-1.5">
-                    Telefonnummer *
-                  </label>
-                  <div className="relative">
-                    <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                    <input
-                      type="tel"
-                      value={form.phone}
-                      onChange={(e) => handleChange("phone", e.target.value)}
-                      placeholder="+49 170 1234567"
-                      className={`w-full pl-10 pr-4 py-2.5 border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-400/30 transition-colors ${
-                        errors.phone
-                          ? "border-red-300 focus:border-red-400"
-                          : "border-slate-200 focus:border-amber-400"
-                      }`}
-                    />
-                  </div>
-                  {errors.phone && (
-                    <p className="text-red-500 text-xs mt-1">{errors.phone}</p>
-                  )}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-sm text-slate-700 mb-1.5">
-                  E-Mail-Adresse *
-                </label>
-                <div className="relative">
-                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                  <input
-                    type="email"
-                    value={form.email}
-                    onChange={(e) => handleChange("email", e.target.value)}
-                    placeholder="max@beispiel.de"
-                    className={`w-full pl-10 pr-4 py-2.5 border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-400/30 transition-colors ${
-                      errors.email
-                        ? "border-red-300 focus:border-red-400"
-                        : "border-slate-200 focus:border-amber-400"
-                    }`}
-                  />
-                </div>
-                {errors.email && (
-                  <p className="text-red-500 text-xs mt-1">{errors.email}</p>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-sm text-slate-700 mb-1.5">
-                  Anzahl der Gäste (ca.)
-                </label>
-                <input
-                  type="number"
-                  value={form.guestCount}
-                  onChange={(e) => handleChange("guestCount", e.target.value)}
-                  placeholder="z.B. 80"
-                  min="1"
-                  className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-400/30 focus:border-amber-400 transition-colors"
-                />
-              </div>
-
-              {/* <div>
-                <label className="block text-sm text-slate-700 mb-1.5">
-                  Mietdauer
-                </label>
-                <input
-                  type="number"
-                  value={form.rentalDuration}
-                  onChange={(e) => handleChange("rentalDuration", e.target.value)}
-                  placeholder="z.B. 1"
-                  min="1"
-                  className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-400/30 focus:border-amber-400 transition-colors"
-                />
-              </div> */}
-
-              <div>
-                <label className="block text-sm text-slate-700 mb-1.5">
-                  Nachricht / Besondere Wünsche
-                </label>
-                <div className="relative">
-                  <MessageSquare className="absolute left-3 top-3 w-4 h-4 text-slate-400" />
-                  <textarea
-                    value={form.message}
-                    onChange={(e) => handleChange("message", e.target.value)}
-                    placeholder="Teilen Sie uns Ihre besonderen Wünsche mit..."
-                    rows={3}
-                    className="w-full pl-10 pr-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-400/30 focus:border-amber-400 transition-colors resize-none"
-                  />
-                </div>
-              </div>
-
-              <p className="text-xs text-slate-400">
-                * Pflichtfelder. Ihre Anfrage wird direkt an die Anbieter der
-                ausgewählten Leistungen weitergeleitet.
-              </p>
-              {submissionError && (
-                <p role="alert" className="text-sm text-red-600">
-                  {submissionError}
-                </p>
-              )}
-            </form>
-          )}
-        </div>
-
-        {/* Footer */}
-        {!sent && (
-          <div className="px-6 py-4 border-t border-slate-100 bg-slate-50">
-            <button
-              onClick={handleSubmit}
-              disabled={loading}
-              className="w-full flex items-center justify-center gap-2 py-3 bg-amber-500 hover:bg-amber-600 disabled:opacity-70 text-white rounded-xl font-medium transition-colors"
-            >
-              {loading ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  Wird gesendet...
-                </>
-              ) : (
-                <>
-                  <Send className="w-4 h-4" />
-                  Anfrage senden
-                </>
-              )}
-            </button>
-          </div>
-        )}
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

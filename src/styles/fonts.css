@@ -1,13 +1,20 @@
-@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Inter:ital,opsz,wght@0,14..32,300;0,14..32,400;0,14..32,500;0,14..32,600;0,14..32,700;1,14..32,400&display=swap');
-
-.font-playfair {
-  font-family: 'Playfair Display', Georgia, serif;
+@font-face {
+  font-family: Aileron;
+  src: url('/fonts/Aileron-Regular.otf') format('opentype');
+  font-weight: 400;
+  font-display: swap;
 }
 
-.font-inter {
-  font-family: 'Inter', system-ui, sans-serif;
+@font-face {
+  font-family: Aileron;
+  src: url('/fonts/Aileron-Bold.otf') format('opentype');
+  font-weight: 600 700;
+  font-display: swap;
 }
 
-body {
-  font-family: 'Inter', system-ui, sans-serif;
+@font-face {
+  font-family: Aileron;
+  src: url('/fonts/Aileron-Heavy.otf') format('opentype');
+  font-weight: 800;
+  font-display: swap;
 }

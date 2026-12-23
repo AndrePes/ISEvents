@@ -1,3 +1,7 @@
+import { PhotoEditor } from "../components/PhotoEditor";
+import { gallery, type Photo } from "../lib/catalogPhotos";
+import { formatOfferPrice } from "../lib/formatOfferPrice";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../components/ui/dialog";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import {
@@ -8,7 +12,6 @@ import {
   Plus,
   Save,
   Trash2,
-  X,
 } from "lucide-react";
 import { Checkbox } from "../components/ui/checkbox";
 import { ProviderRequests } from "../components/ProviderRequests";
@@ -25,11 +28,10 @@ import {
 import { EquipmentServiceRow, EVENT_TYPES, ProviderOfferFormValues, ProviderRow } from "../types";
 import { useAuth } from "../lib/auth";
 import {
-  createProviderOffer,
+  saveProviderOffer,
   deleteProviderOffers,
   fetchProviderOffers,
   fetchProviderProfile,
-  updateProviderOffer,
   updateProviderProfile,
 } from "../lib/providerRepository";
 
@@ -95,33 +97,30 @@ function toOfferForm(offer: EquipmentServiceRow): ProviderOfferFormValues {
     description: offer.description ?? "",
     price: offer.price == null ? "" : String(offer.price),
     priceUnit: offer.priceUnit ?? "pro Event",
-    imageUrl: offer.imageUrl ?? "",
+    imageUrl: gallery(offer).length ? "" : offer.imageUrl ?? "",
     suitableFor: fromTextList(toTextList(offer.suitableFor)),
     bookedDates: fromTextList(toTextList(offer.bookedDates)),
     highlights: fromTextList(toTextList(offer.highlights)),
   };
 }
 
-function formatPrice(offer: EquipmentServiceRow): string {
-  const amount = Number(offer.price);
-  const value = Number.isFinite(amount)
-    ? new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(amount)
-    : "0,00 EUR";
-
-  return `${value} / ${offer.priceUnit ?? "Event"}`;
-}
-
 function OfferModal({
   offer,
   canPublish,
+  initialPhotos,
+  photoLimit,
   onClose,
   onSave,
 }: {
   offer: ProviderOfferFormValues;
   canPublish: boolean;
+  initialPhotos: Photo[];
+  photoLimit: number;
   onClose: () => void;
-  onSave: (offer: ProviderOfferFormValues) => Promise<void>;
+  onSave: (offer: ProviderOfferFormValues, photos: Photo[]) => Promise<void>;
 }) {
+  const [photos, setPhotos] = useState(initialPhotos);
+  const [compressing, setCompressing] = useState(false);
   const [form, setForm] = useState(offer);
   const [suitableForText, setSuitableForText] = useState(offer.suitableFor.join("\n"));
   const [highlightsText, setHighlightsText] = useState(offer.highlights.join("\n"));
@@ -130,6 +129,7 @@ function OfferModal({
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
+    if (loading || compressing) return;
 
     if (!form.name.trim() || !form.subcategory.trim() || !form.price.trim()) {
       setError("Bitte füllen Sie Name, Unterkategorie und Preis aus.");
@@ -145,7 +145,7 @@ function OfferModal({
         suitableFor: fromTextList(suitableForText),
         bookedDates: form.bookedDates,
         highlights: fromTextList(highlightsText),
-      });
+      }, photos);
     } catch (saveError) {
       setError(
         saveError instanceof Error
@@ -158,197 +158,172 @@ function OfferModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center p-4 md:items-center">
-      <button
-        type="button"
-        aria-label="Angebot schließen"
-        className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"
-        onClick={onClose}
-      />
+    <Dialog open onOpenChange={open => { if (!open && !loading) onClose(); }}>
+      <DialogContent className="max-h-[94dvh] gap-0 overflow-y-auto p-0 sm:max-w-3xl">
+        <div className="border-b border-line p-4 pr-12 sm:p-6">
+          <DialogTitle className="text-2xl">{form.id ? "Angebot bearbeiten" : "Angebot hinzufügen"}</DialogTitle>
+          <DialogDescription className="mt-2 text-copy">
+            Sichtbarkeit, Preis und Event-Eignung verwalten.
+          </DialogDescription>
+        </div>
+        <form onSubmit={handleSubmit}>
+          <fieldset disabled={loading} className="grid min-w-0 gap-4 p-4 sm:p-6 md:grid-cols-2">
+            <label className="md:col-span-2">
+              <span className="mb-1.5 block text-sm text-copy">Name</span>
+              <input
+                value={form.name}
+                onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
+                className="w-full rounded-md border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-brand-blue"
+              />
+            </label>
 
-      <form
-        onSubmit={handleSubmit}
-        className="relative flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
-      >
-        <div className="flex items-start justify-between border-b border-slate-100 px-6 py-5">
-          <div>
-            <h2
-              className="text-slate-900"
-              style={{ fontFamily: "'Playfair Display', serif", fontWeight: 600 }}
-            >
-              {form.id ? "Angebot bearbeiten" : "Angebot hinzufügen"}
-            </h2>
-            <p className="mt-1 text-sm text-slate-500">
-              Sichtbarkeit, Preis und Event-Eignung verwalten.
-            </p>
+            <label>
+              <span className="mb-1.5 block text-sm text-copy">Kategorie</span>
+              <select
+                value={form.category}
+                onChange={(event) =>
+                  setForm((current) => ({
+                    ...current,
+                    category: event.target.value as ProviderOfferFormValues["category"],
+                  }))
+                }
+                className="w-full rounded-md border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-brand-blue"
+              >
+                <option value="Ausstattung">Ausstattung</option>
+                <option value="Dienstleistung">Dienstleistung</option>
+              </select>
+            </label>
+
+            <label>
+              <span className="mb-1.5 block text-sm text-copy">Unterkategorie</span>
+              <select
+                value={form.subcategory}
+                onChange={(event) =>
+                  setForm((current) => ({ ...current, subcategory: event.target.value }))
+                }
+                className="w-full rounded-md border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-brand-blue"
+              >
+                <option value="">Unterkategorie auswählen</option>
+                {SUBCATEGORY_OPTIONS.map((subcategory) => (
+                  <option key={subcategory} value={subcategory}>
+                    {subcategory}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label>
+              <span className="mb-1.5 block text-sm text-copy">Preis</span>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={form.price}
+                onChange={(event) =>
+                  setForm((current) => ({ ...current, price: event.target.value }))
+                }
+                className="w-full rounded-md border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-brand-blue"
+              />
+            </label>
+
+            <label>
+              <span className="mb-1.5 block text-sm text-copy">Preiseinheit</span>
+              <select
+                value={form.priceUnit}
+                onChange={(event) =>
+                  setForm((current) => ({ ...current, priceUnit: event.target.value }))
+                }
+                className="w-full rounded-md border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-brand-blue"
+              >
+                {PRICE_UNIT_OPTIONS.map((priceUnit) => (
+                  <option key={priceUnit} value={priceUnit}>
+                    {priceUnit}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="md:col-span-2">
+              <span className="mb-1.5 block text-sm text-copy">Beschreibung</span>
+              <textarea
+                value={form.description}
+                onChange={(event) =>
+                  setForm((current) => ({ ...current, description: event.target.value }))
+                }
+                className="min-h-24 w-full rounded-md border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-brand-blue"
+              />
+            </label>
+
+            <PhotoEditor photos={photos} limit={photoLimit} legacyUrl={form.imageUrl}
+              busy={compressing} onBusy={setCompressing}
+              onChange={(next, imageUrl) => {
+                setPhotos(next);
+                setForm(current => ({ ...current, imageUrl }));
+              }}
+            />
+
+            <label>
+              <span className="mb-1.5 block text-sm text-copy">Passende Eventtypen</span>
+              <textarea
+                value={suitableForText}
+                onChange={(event) => setSuitableForText(event.target.value)}
+                placeholder={EVENT_TYPES.join(", ")}
+                className="min-h-24 w-full rounded-md border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-brand-blue"
+              />
+            </label>
+
+            <label className="md:col-span-2">
+              <span className="mb-1.5 block text-sm text-copy">Highlights</span>
+              <textarea
+                value={highlightsText}
+                onChange={(event) => setHighlightsText(event.target.value)}
+                className="min-h-20 w-full rounded-md border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-brand-blue"
+              />
+            </label>
+
+            <label className="flex items-center gap-3 rounded-md border border-slate-200 px-3 py-3">
+              <Checkbox
+                checked={form.visible}
+                disabled={!canPublish}
+                onCheckedChange={(checked) =>
+                  setForm((current) => ({ ...current, visible: checked === true }))
+                }
+              />
+              <span className="text-sm text-slate-700">
+                Im Katalog sichtbar
+                {!canPublish && (
+                  <span className="block text-sm text-copy">
+                    Kein Katalogplatz verfügbar. Das Angebot bleibt ausgeblendet.
+                  </span>
+                )}
+              </span>
+            </label>
+          </fieldset>
+
+          <div className="border-t border-line px-6 py-4">
+            {error && <p role="alert" className="mb-3 text-sm text-red-700">{error}</p>}
+            <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={onClose}
+                disabled={loading}
+                className="rounded-md border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 transition-colors hover:bg-surface"
+              >
+                Abbrechen
+              </button>
+              <button
+                type="submit"
+                disabled={loading || compressing}
+                className="flex items-center justify-center gap-2 rounded-md bg-brand-blue px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-brand-dark disabled:opacity-70"
+              >
+                {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                {loading ? "Wird gespeichert …" : "Speichern"}
+              </button>
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 transition-colors hover:bg-slate-200"
-          >
-            <X className="h-4 w-4 text-slate-600" />
-          </button>
-        </div>
-
-        <div className="grid gap-4 overflow-y-auto p-6 md:grid-cols-2">
-          <label className="md:col-span-2">
-            <span className="mb-1.5 block text-xs text-slate-500">Name</span>
-            <input
-              value={form.name}
-              onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-amber-500"
-            />
-          </label>
-
-          <label>
-            <span className="mb-1.5 block text-xs text-slate-500">Kategorie</span>
-            <select
-              value={form.category}
-              onChange={(event) =>
-                setForm((current) => ({
-                  ...current,
-                  category: event.target.value as ProviderOfferFormValues["category"],
-                }))
-              }
-              className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-amber-500"
-            >
-              <option value="Ausstattung">Ausstattung</option>
-              <option value="Dienstleistung">Dienstleistung</option>
-            </select>
-          </label>
-
-          <label>
-            <span className="mb-1.5 block text-xs text-slate-500">Unterkategorie</span>
-            <select
-              value={form.subcategory}
-              onChange={(event) =>
-                setForm((current) => ({ ...current, subcategory: event.target.value }))
-              }
-              className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-amber-500"
-            >
-              <option value="">Unterkategorie auswählen</option>
-              {SUBCATEGORY_OPTIONS.map((subcategory) => (
-                <option key={subcategory} value={subcategory}>
-                  {subcategory}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label>
-            <span className="mb-1.5 block text-xs text-slate-500">Preis</span>
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              value={form.price}
-              onChange={(event) =>
-                setForm((current) => ({ ...current, price: event.target.value }))
-              }
-              className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-amber-500"
-            />
-          </label>
-
-          <label>
-            <span className="mb-1.5 block text-xs text-slate-500">Preiseinheit</span>
-            <select
-              value={form.priceUnit}
-              onChange={(event) =>
-                setForm((current) => ({ ...current, priceUnit: event.target.value }))
-              }
-              className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-amber-500"
-            >
-              {PRICE_UNIT_OPTIONS.map((priceUnit) => (
-                <option key={priceUnit} value={priceUnit}>
-                  {priceUnit}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="md:col-span-2">
-            <span className="mb-1.5 block text-xs text-slate-500">Beschreibung</span>
-            <textarea
-              value={form.description}
-              onChange={(event) =>
-                setForm((current) => ({ ...current, description: event.target.value }))
-              }
-              className="min-h-24 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-amber-500"
-            />
-          </label>
-
-          <label className="md:col-span-2">
-            <span className="mb-1.5 block text-xs text-slate-500">Bild-URL</span>
-            <input
-              value={form.imageUrl}
-              onChange={(event) =>
-                setForm((current) => ({ ...current, imageUrl: event.target.value }))
-              }
-              className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-amber-500"
-            />
-          </label>
-
-          <label>
-            <span className="mb-1.5 block text-xs text-slate-500">Passende Eventtypen</span>
-            <textarea
-              value={suitableForText}
-              onChange={(event) => setSuitableForText(event.target.value)}
-              placeholder={EVENT_TYPES.join(", ")}
-              className="min-h-24 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-amber-500"
-            />
-          </label>
-
-          <label className="md:col-span-2">
-            <span className="mb-1.5 block text-xs text-slate-500">Highlights</span>
-            <textarea
-              value={highlightsText}
-              onChange={(event) => setHighlightsText(event.target.value)}
-              className="min-h-20 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-amber-500"
-            />
-          </label>
-
-          <label className="flex items-center gap-3 rounded-xl border border-slate-200 px-3 py-3">
-            <Checkbox
-              checked={form.visible}
-              disabled={!canPublish}
-              onCheckedChange={(checked) =>
-                setForm((current) => ({ ...current, visible: checked === true }))
-              }
-            />
-            <span className="text-sm text-slate-700">
-              Im Katalog sichtbar
-              {!canPublish && (
-                <span className="block text-xs text-slate-500">
-                  Kein Katalogplatz verfügbar. Das Angebot bleibt ausgeblendet.
-                </span>
-              )}
-            </span>
-          </label>
-        </div>
-
-        <div className="border-t border-slate-100 px-6 py-4">
-          {error && <p className="mb-3 text-sm text-red-500">{error}</p>}
-          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50"
-            >
-              Abbrechen
-            </button>
-            <button
-              type="submit"
-              disabled={loading}
-              className="flex items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-amber-600 disabled:opacity-70"
-            >
-              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-              Speichern
-            </button>
-          </div>
-        </div>
-      </form>
-    </div>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -452,14 +427,10 @@ export function ProviderPage() {
     }
   };
 
-  const handleSaveOffer = async (offer: ProviderOfferFormValues) => {
+  const handleSaveOffer = async (offer: ProviderOfferFormValues, photos: Photo[]) => {
     if (!user?.id) return;
 
-    if (offer.id) {
-      await updateProviderOffer(user.id, offer);
-    } else {
-      await createProviderOffer(user.id, offer);
-    }
+    await saveProviderOffer(user.id, offer, photos, offers.find(row => row.id === offer.id));
 
     setEditingOffer(null);
     await loadProviderData(user.id);
@@ -473,7 +444,7 @@ export function ProviderPage() {
     if (!confirmed) return;
 
     try {
-      await deleteProviderOffers(user.id, selectedOfferIds);
+      await deleteProviderOffers(user.id, offers.filter(row => selectedOfferIds.includes(row.id)));
       await loadProviderData(user.id);
       setNotice("Ausgewählte Angebote gelöscht.");
     } catch (deleteError) {
@@ -492,9 +463,9 @@ export function ProviderPage() {
 
   if (authLoading || pageLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50">
+      <div className="flex min-h-screen items-center justify-center bg-surface">
         <div className="flex items-center gap-3 text-slate-600">
-          <Loader2 className="h-5 w-5 animate-spin text-amber-500" />
+          <Loader2 className="h-5 w-5 animate-spin text-brand-blue" />
           Profil wird geladen...
         </div>
       </div>
@@ -502,27 +473,27 @@ export function ProviderPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="sticky top-0 z-30 border-b border-slate-100 bg-white shadow-sm">
+    <div className="min-h-screen bg-surface">
+      <header className="sticky top-0 z-30 border-b border-line bg-white shadow-sm">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4">
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2 sm:gap-4">
             <Link
               to="/"
-              className="flex items-center gap-1.5 text-sm text-slate-500 transition-colors hover:text-slate-900"
+              className="flex min-h-11 min-w-8 items-center gap-1.5 text-sm text-brand-dark"
             >
               <ArrowLeft className="h-4 w-4" />
-              Zurück
+              <span className="sr-only sm:not-sr-only">Zurück</span>
             </Link>
             <div className="h-5 w-px bg-slate-200" />
-            <img src="images/isevents_logo.svg" alt="ISEvents" width="120" />
+            <img src="images/isevents_logo.svg" alt="ISEvents" width="120" className="w-24 sm:w-30" />
           </div>
           <button
             type="button"
             onClick={handleSignOut}
-            className="flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50"
+            className="flex items-center gap-2 rounded-md border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-surface"
           >
             <LogOut className="h-4 w-4" />
-            Logout
+            Abmelden
           </button>
         </div>
       </header>
@@ -530,23 +501,22 @@ export function ProviderPage() {
       <main className="mx-auto max-w-7xl px-4 py-8">
         <div className="mb-8">
           <h1
-            className="mb-1 text-slate-900"
+            className="mb-1 text-navy"
             style={{
-              fontFamily: "'Playfair Display', serif",
               fontSize: "clamp(1.8rem, 4vw, 2.8rem)",
               fontWeight: 700,
             }}
           >
             Anbieter-Profil
           </h1>
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-copy">
             Verwalten Sie Ihre Kontaktdaten und alle Angebote im Katalog.
           </p>
         </div>
 
         {(error || notice) && (
           <div
-            className={`mb-6 rounded-xl border px-4 py-3 text-sm ${
+            className={`mb-6 rounded-md border px-4 py-3 text-sm ${
               error
                 ? "border-red-100 bg-red-50 text-red-600"
                 : "border-emerald-100 bg-emerald-50 text-emerald-700"
@@ -560,19 +530,18 @@ export function ProviderPage() {
 
         <form
           onSubmit={handleProfileSubmit}
-          className="mb-8 rounded-2xl border border-slate-100 bg-white p-6 shadow-sm"
+          className="mb-8 rounded-lg border border-line bg-white p-4 sm:p-6"
         >
-          <div className="mb-5 flex items-center justify-between gap-4">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
             <h2
-              className="text-slate-900"
-              style={{ fontFamily: "'Playfair Display', serif", fontWeight: 600 }}
+              className="text-navy"
             >
               Kontaktdaten
             </h2>
             <button
               type="submit"
               disabled={savingProfile}
-              className="flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-amber-600 disabled:opacity-70"
+              className="flex items-center gap-2 rounded-md bg-brand-blue px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-brand-dark disabled:opacity-70"
             >
               {savingProfile ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -593,7 +562,7 @@ export function ProviderPage() {
               ["city", "Ort"],
             ].map(([field, label]) => (
               <label key={field}>
-                <span className="mb-1.5 block text-xs text-slate-500">{label}</span>
+                <span className="mb-1.5 block text-sm text-copy">{label}</span>
                 <input
                   type={field === "email" ? "email" : "text"}
                   value={profile[field as keyof ProfileForm] ?? ""}
@@ -603,45 +572,46 @@ export function ProviderPage() {
                       [field]: event.target.value,
                     }))
                   }
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-amber-500"
+                  className="w-full rounded-md border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-brand-blue"
                 />
               </label>
             ))}
           </div>
         </form>
 
-        <section className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm">
+        <section className="rounded-lg border border-line bg-white p-4 sm:p-6">
           <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div>
               <h2
-                className="text-slate-900"
-                style={{ fontFamily: "'Playfair Display', serif", fontWeight: 600 }}
+                className="text-navy"
               >
                 Angebote
               </h2>
-              <p className="mt-1 text-sm text-slate-500">
+              <p className="mt-1 text-sm text-copy">
                 {offers.length} Angebote in Ihrem Profil
               </p>
             </div>
           </div>
 
           {plan && !hasSpace && (
-            <p className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <p className="mb-4 rounded-md bg-tint px-4 py-3 text-sm text-navy">
               {visibleCount === plan.max_offers ? "Alle Katalogplätze sind belegt." : "Sie haben Ihr Kataloglimit überschritten."}{" "}
               Blenden Sie Angebote aus oder wechseln Sie den Tarif, um weitere zu veröffentlichen.
             </p>
           )}
 
-          <Table>
+          <Table className="offer-table">
             <TableHeader>
               <TableRow>
                 <TableHead className="w-10">
                   <Checkbox
+                    aria-label="Alle Angebote auswählen"
                     checked={allSelected}
                     onCheckedChange={(checked) =>
                       setSelectedOfferIds(checked ? offers.map((offer) => offer.id) : [])
                     }
                   />
+                  <span className="ml-3 min-[861px]:hidden">Alle auswählen</span>
                 </TableHead>
                 <TableHead>Name</TableHead>
                 <TableHead>Kategorie</TableHead>
@@ -653,7 +623,7 @@ export function ProviderPage() {
             <TableBody>
               {offers.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="py-10 text-center text-slate-500">
+                  <TableCell colSpan={6} className="py-10 text-center text-copy">
                     Noch keine Angebote vorhanden.
                   </TableCell>
                 </TableRow>
@@ -665,6 +635,7 @@ export function ProviderPage() {
                     <TableRow key={offer.id} data-state={selected ? "selected" : undefined}>
                       <TableCell>
                         <Checkbox
+                          aria-label={offer.name ?? "Angebot auswählen"}
                           checked={selected}
                           onCheckedChange={(checked) =>
                             setSelectedOfferIds((current) =>
@@ -677,13 +648,13 @@ export function ProviderPage() {
                       </TableCell>
                       <TableCell className="font-medium text-slate-800">{offer.name}</TableCell>
                       <TableCell>{offer.category}</TableCell>
-                      <TableCell>{formatPrice(offer)}</TableCell>
+                      <TableCell>{formatOfferPrice(Number(offer.price) || 0, offer.priceUnit ?? "Event")}</TableCell>
                       <TableCell>
                         <span
                           className={`rounded-full px-2.5 py-1 text-xs font-medium ${
                             offer.visible
                               ? "bg-emerald-50 text-emerald-700"
-                              : "bg-slate-100 text-slate-500"
+                              : "bg-slate-100 text-copy"
                           }`}
                         >
                           {offer.visible ? "Sichtbar" : "Ausgeblendet"}
@@ -693,7 +664,7 @@ export function ProviderPage() {
                         <button
                           type="button"
                           onClick={() => setEditingOffer(toOfferForm(offer))}
-                          className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50"
+                          className="inline-flex items-center gap-2 rounded-md border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-surface"
                         >
                           <Edit className="h-4 w-4" />
                           Bearbeiten
@@ -710,7 +681,7 @@ export function ProviderPage() {
             <button
               type="button"
               onClick={() => setEditingOffer({ ...EMPTY_OFFER, visible: hasSpace })}
-              className="flex items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-amber-600"
+              className="flex items-center justify-center gap-2 rounded-md bg-brand-blue px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-brand-dark"
             >
               <Plus className="h-4 w-4" />
               {hasSpace ? "Hinzufügen" : "Ausgeblendet hinzufügen"}
@@ -719,7 +690,7 @@ export function ProviderPage() {
               type="button"
               onClick={handleDeleteOffers}
               disabled={selectedOfferIds.length === 0}
-              className="flex items-center justify-center gap-2 rounded-xl border border-red-200 px-4 py-2.5 text-sm font-medium text-red-600 transition-colors hover:bg-red-50 disabled:opacity-50"
+              className="flex items-center justify-center gap-2 rounded-md border border-red-200 px-4 py-2.5 text-sm font-medium text-red-600 transition-colors hover:bg-red-50 disabled:opacity-50"
             >
               <Trash2 className="h-4 w-4" />
               Löschen
@@ -732,6 +703,8 @@ export function ProviderPage() {
       {editingOffer && (
         <OfferModal
           offer={editingOffer}
+          initialPhotos={offers.filter(row => row.id === editingOffer.id).flatMap(gallery)}
+          photoLimit={plan?.max_photos_per_offer ?? 0}
           canPublish={editingOffer.visible || hasSpace}
           onClose={() => setEditingOffer(null)}
           onSave={handleSaveOffer}
