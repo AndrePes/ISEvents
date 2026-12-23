@@ -6,13 +6,6 @@ import {
 } from "../types";
 import { getSupabaseClient } from "./supabase";
 
-const CATEGORY_PLACEHOLDER_IMAGES: Record<EventItem["category"], string> = {
-  Ausstattung:
-    "https://images.unsplash.com/photo-1727931301188-55b23fa9672e?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&w=600",
-  Dienstleistung:
-    "https://images.unsplash.com/photo-1766111242568-d935ea63f32f?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&w=600",
-};
-
 function toStringArray(value: unknown): string[] {
   return Array.isArray(value)
     ? value.filter((entry): entry is string => typeof entry === "string")
@@ -28,21 +21,21 @@ function toNumber(value: number | string | null): number {
   return 0;
 }
 
-function toProvider(row?: ProviderRow): Provider {
+type CatalogProvider = Pick<ProviderRow, "id" | "name" | "city">;
+
+function toProvider(row?: CatalogProvider): Provider {
   return {
     id: row?.id,
     name: row?.name ?? "",
-    email: row?.email ?? "",
-    phone: row?.phone ?? "",
-    street: row?.street ?? "",
+    email: "",
+    phone: "",
     city: row?.city ?? "",
-    cityCode: row?.cityCode ?? "",
   };
 }
 
 function toEventItem(
   service: EquipmentServiceRow,
-  providersById: Map<string, ProviderRow>
+  providersById: Map<string, CatalogProvider>
 ): EventItem | null {
   if (!service || !providersById) {
     console.error("Failed to create EventItem. One or more parameters are null or undefined.");
@@ -66,9 +59,7 @@ function toEventItem(
     description: service.description ?? "",
     pricePerEvent: toNumber(service.price),
     priceUnit: service.priceUnit ?? "",
-    image:
-      service.imageUrl?.trim() ||
-      CATEGORY_PLACEHOLDER_IMAGES[service.category],
+    image: service.imageUrl?.trim() || "",
     provider: toProvider(
       service.providerId ? providersById.get(service.providerId) : undefined
     ),
@@ -80,25 +71,22 @@ function toEventItem(
   };
 }
 
-export async function fetchCatalogItems(
-  dateFrom?: string,
-  dateTo = dateFrom
-): Promise<EventItem[]> {
-  // Get the client
+export async function fetchCatalogItems({
+  dateFrom, dateTo = dateFrom, limit,
+}: { dateFrom?: string; dateTo?: string; limit?: number } = {}): Promise<EventItem[]> {
   const supabase = getSupabaseClient();
 
-  // Fetch all rows from EquipmentServices
-  const { data: services, error: servicesError } = await supabase
+  const query = supabase
     .from("EquipmentServices")
     .select("*")
+    .eq("visible", true)
     .order("created_at", { ascending: false });
 
-  // If error
+  const { data: services, error: servicesError } = await (limit ? query.limit(limit) : query);
   if (servicesError) {
     throw new Error(servicesError.message);
   }
 
-  //
   const serviceRows = (services ?? []) as EquipmentServiceRow[];
   const visibleServiceRows = serviceRows.filter(
     (service) => service.visible === true
@@ -113,19 +101,19 @@ export async function fetchCatalogItems(
     )
   );
 
-  let providerRows: ProviderRow[] = [];
+  let providerRows: CatalogProvider[] = [];
 
   if (providerIds.length > 0) {
     const { data: providers, error: providersError } = await supabase
       .from("Provider")
-      .select("*")
+      .select("id, name, city")
       .in("id", providerIds);
 
     if (providersError) {
       throw new Error(providersError.message);
     }
 
-    providerRows = (providers ?? []) as ProviderRow[];
+    providerRows = providers ?? [];
   }
 
   const providersById = new Map(

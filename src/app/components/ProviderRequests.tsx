@@ -62,19 +62,19 @@ export function ProviderRequests({ providerId, token }: { providerId: string; to
   }
 
   return (
-    <section aria-labelledby="provider-requests-title" className="mt-8 rounded-2xl border border-slate-100 bg-white p-6 shadow-sm">
+    <section aria-labelledby="provider-requests-title" className="mt-8 rounded-lg border border-line bg-white p-4 sm:p-6">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <h2 id="provider-requests-title" className="text-slate-900" style={{ fontFamily: "'Playfair Display', serif", fontWeight: 600 }}>
+        <h2 id="provider-requests-title" className="text-navy">
           Eingegangene Anfragen
         </h2>
         <button type="button" disabled={loading || !!busy} onClick={() => { setFeedback(""); setRevision(value => value + 1); }}
-          className="rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-600 hover:bg-slate-50 disabled:opacity-50">Aktualisieren</button>
+          className="rounded-md border border-slate-200 px-3 py-2 text-sm text-slate-600 hover:bg-surface disabled:opacity-50">Aktualisieren</button>
       </div>
       {feedback && <p role="status" className="mb-3 text-sm text-slate-700">{feedback}</p>}
       {loading ? <p role="status">Anfragen werden geladen …</p>
         : loadError ? <p role="alert" className="text-red-600">Anfragen konnten nicht geladen werden. Bitte aktualisieren Sie die Liste.</p>
-        : rows.length === 0 ? <p className="text-sm text-slate-500">Für Ihre Angebote sind noch keine Anfragen eingegangen.</p>
-        : <Table>
+        : rows.length === 0 ? <p className="text-sm text-copy">Für Ihre Angebote sind noch keine Anfragen eingegangen.</p>
+        : <Table className="requests-table">
           <TableHeader><TableRow>
             <TableHead>Kontakt</TableHead><TableHead>Gewünschte Angebote</TableHead><TableHead>Zeitraum</TableHead>
             <TableHead>Status</TableHead><TableHead>Antwort</TableHead>
@@ -88,12 +88,12 @@ export function ProviderRequests({ providerId, token }: { providerId: string; to
               <TableCell><div className="flex flex-wrap gap-2">
                 {(row.status === "pending" || row.status === "accepting") &&
                   <button type="button" disabled={!!busy} onClick={() => respond(row.id, "accept")}
-                    className="rounded-xl bg-emerald-700 px-3 py-2 text-sm text-white hover:bg-emerald-800 disabled:opacity-50">
+                    className="rounded-md bg-emerald-700 px-3 py-2 text-sm text-white hover:bg-emerald-800 disabled:opacity-50">
                     {row.status === "accepting" ? "Versand wiederholen" : "Annehmen"}
                   </button>}
                 {row.status === "pending" &&
                   <button type="button" disabled={!!busy} onClick={() => respond(row.id, "decline")}
-                    className="rounded-xl border border-red-200 px-3 py-2 text-sm text-red-600 hover:bg-red-50 disabled:opacity-50">Ablehnen</button>}
+                    className="rounded-md border border-red-200 px-3 py-2 text-sm text-red-600 hover:bg-red-50 disabled:opacity-50">Ablehnen</button>}
                 {busy === row.id && <span role="status" className="self-center text-xs">Wird gespeichert …</span>}
               </div></TableCell>
             </TableRow>

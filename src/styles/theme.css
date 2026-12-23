@@ -1,14 +1,29 @@
 @custom-variant dark (&:is(.dark *));
 
+@theme {
+  --font-sans: Aileron, Arial, sans-serif;
+  --color-brand-blue: #0000ff;
+  --color-brand-dark: #0000b2;
+  --color-brand-focus: #1a1aff;
+  --color-brand-gold: #ffb500;
+  --color-brand-ochre: #b27e00;
+  --color-brand-bronze: #cc8a14;
+  --color-navy: #000040;
+  --color-copy: #424659;
+  --color-surface: #f6f7fc;
+  --color-line: #dedfe7;
+  --color-tint: #ededff;
+}
+
 :root {
   --font-size: 16px;
   --background: #ffffff;
-  --foreground: oklch(0.145 0 0);
+  --foreground: var(--color-navy);
   --card: #ffffff;
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
-  --primary: #030213;
+  --primary: var(--color-brand-blue);
   --primary-foreground: oklch(1 0 0);
   --secondary: oklch(0.95 0.0058 264.53);
   --secondary-foreground: #030213;
@@ -24,13 +39,13 @@
   --switch-background: #cbced4;
   --font-weight-medium: 500;
   --font-weight-normal: 400;
-  --ring: oklch(0.708 0 0);
+  --ring: var(--color-brand-focus);
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
   --chart-4: oklch(0.828 0.189 84.429);
   --chart-5: oklch(0.769 0.188 70.08);
-  --radius: 0.625rem;
+  --radius: 0.5rem;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: #030213;
@@ -125,7 +140,7 @@
   }
 
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground font-sans;
   }
 
   /**
@@ -139,25 +154,25 @@
 
   h1 {
     font-size: var(--text-2xl);
-    font-weight: var(--font-weight-medium);
+    font-weight: 700;
     line-height: 1.5;
   }
 
   h2 {
     font-size: var(--text-xl);
-    font-weight: var(--font-weight-medium);
+    font-weight: 700;
     line-height: 1.5;
   }
 
   h3 {
     font-size: var(--text-lg);
-    font-weight: var(--font-weight-medium);
+    font-weight: 700;
     line-height: 1.5;
   }
 
   h4 {
     font-size: var(--text-base);
-    font-weight: var(--font-weight-medium);
+    font-weight: 700;
     line-height: 1.5;
   }
 
@@ -178,4 +193,75 @@
     font-weight: var(--font-weight-normal);
     line-height: 1.5;
   }
+}
+
+@layer base {
+  button:enabled, select { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 3px solid var(--color-brand-focus); outline-offset: 3px; }
+  h1, h2, h3 { letter-spacing: -0.02em; }
+}
+
+@layer components {
+  .action {
+    @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-md bg-brand-blue px-5 py-3 font-bold text-white transition-colors hover:bg-brand-dark disabled:opacity-60;
+  }
+
+  .page-width {
+    width: min(86.8%, 1300px);
+    margin-inline: auto;
+  }
+  @media (max-width: 1190px) {
+    .page-width { width: 90%; }
+  }
+  @media (max-width: 740px) {
+    .page-width { width: 88%; }
+  }
+}
+
+/* Keep provider actions beside their records on narrow screens. */
+@media (max-width: 860px) {
+  :is(.requests-table, .offer-table) thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .offer-table thead {
+    position: static;
+    clip-path: none;
+    display: block;
+    width: auto;
+    height: auto;
+  }
+  .offer-table thead th:not(:first-child) { display: none; }
+  .offer-table thead th:first-child { width: auto; }
+  :is(.requests-table, .offer-table) tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    padding-block: 12px;
+  }
+  :is(.requests-table, .offer-table) td {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    padding: 5px 8px;
+    text-align: left;
+  }
+  .offer-table tbody tr { grid-template-columns: 36px minmax(0, 1fr); }
+  .offer-table td:not(:first-child) { grid-column: 2; }
+  .offer-table td[colspan] { grid-column: 1 / -1; }
+  .offer-table [role="checkbox"] { width: 20px; height: 20px; }
+  .requests-table td:first-child { color: var(--color-brand-dark); }
+  .requests-table td:nth-child(4) { font-weight: bold; }
+}
+
+@media (max-width: 767px) {
+  form :is(input, select, textarea) { font-size: 16px; }
+  :where(main, header) :where(button:not([role="checkbox"])) { min-height: 44px; }
+  footer a { display: inline-flex; align-items: center; min-height: 44px; }
+}
+form :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--color-brand-focus);
+  outline-offset: 1px;
 }
