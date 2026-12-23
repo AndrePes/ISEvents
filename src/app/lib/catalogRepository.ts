@@ -1,3 +1,4 @@
+import { gallery, photoUrl } from "./catalogPhotos";
 import {
   EquipmentServiceRow,
   EventItem,
@@ -50,6 +51,7 @@ function toEventItem(
     return null;
   }
 
+  const photos = gallery(service);
   return {
     id: String(service.id),
     visible: service.visible,
@@ -59,7 +61,8 @@ function toEventItem(
     description: service.description ?? "",
     pricePerEvent: toNumber(service.price),
     priceUnit: service.priceUnit ?? "",
-    image: service.imageUrl?.trim() || "",
+    photos,
+    image: photos.length ? photoUrl(photos[0], "thumbnail") : service.imageUrl?.trim() || "",
     provider: toProvider(
       service.providerId ? providersById.get(service.providerId) : undefined
     ),
@@ -78,7 +81,8 @@ export async function fetchCatalogItems({
 
   const query = supabase
     .from("EquipmentServices")
-    .select("*")
+    .select("*, photos:EquipmentServiceImages(id, storagePath, sortOrder)")
+    .not("photos.sortOrder", "is", null)
     .eq("visible", true)
     .order("created_at", { ascending: false });
 

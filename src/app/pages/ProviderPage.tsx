@@ -1,3 +1,5 @@
+import { PhotoEditor } from "../components/PhotoEditor";
+import { gallery, type Photo } from "../lib/catalogPhotos";
 import { formatOfferPrice } from "../lib/formatOfferPrice";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../components/ui/dialog";
 import { FormEvent, useEffect, useMemo, useState } from "react";
@@ -26,11 +28,10 @@ import {
 import { EquipmentServiceRow, EVENT_TYPES, ProviderOfferFormValues, ProviderRow } from "../types";
 import { useAuth } from "../lib/auth";
 import {
-  createProviderOffer,
+  saveProviderOffer,
   deleteProviderOffers,
   fetchProviderOffers,
   fetchProviderProfile,
-  updateProviderOffer,
   updateProviderProfile,
 } from "../lib/providerRepository";
 
@@ -96,7 +97,7 @@ function toOfferForm(offer: EquipmentServiceRow): ProviderOfferFormValues {
     description: offer.description ?? "",
     price: offer.price == null ? "" : String(offer.price),
     priceUnit: offer.priceUnit ?? "pro Event",
-    imageUrl: offer.imageUrl ?? "",
+    imageUrl: gallery(offer).length ? "" : offer.imageUrl ?? "",
     suitableFor: fromTextList(toTextList(offer.suitableFor)),
     bookedDates: fromTextList(toTextList(offer.bookedDates)),
     highlights: fromTextList(toTextList(offer.highlights)),
@@ -106,14 +107,20 @@ function toOfferForm(offer: EquipmentServiceRow): ProviderOfferFormValues {
 function OfferModal({
   offer,
   canPublish,
+  initialPhotos,
+  photoLimit,
   onClose,
   onSave,
 }: {
   offer: ProviderOfferFormValues;
   canPublish: boolean;
+  initialPhotos: Photo[];
+  photoLimit: number;
   onClose: () => void;
-  onSave: (offer: ProviderOfferFormValues) => Promise<void>;
+  onSave: (offer: ProviderOfferFormValues, photos: Photo[]) => Promise<void>;
 }) {
+  const [photos, setPhotos] = useState(initialPhotos);
+  const [compressing, setCompressing] = useState(false);
   const [form, setForm] = useState(offer);
   const [suitableForText, setSuitableForText] = useState(offer.suitableFor.join("\n"));
   const [highlightsText, setHighlightsText] = useState(offer.highlights.join("\n"));
@@ -122,6 +129,7 @@ function OfferModal({
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
+    if (loading || compressing) return;
 
     if (!form.name.trim() || !form.subcategory.trim() || !form.price.trim()) {
       setError("Bitte füllen Sie Name, Unterkategorie und Preis aus.");
@@ -137,7 +145,7 @@ function OfferModal({
         suitableFor: fromTextList(suitableForText),
         bookedDates: form.bookedDates,
         highlights: fromTextList(highlightsText),
-      });
+      }, photos);
     } catch (saveError) {
       setError(
         saveError instanceof Error
@@ -150,7 +158,7 @@ function OfferModal({
   };
 
   return (
-    <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
+    <Dialog open onOpenChange={open => { if (!open && !loading) onClose(); }}>
       <DialogContent className="max-h-[94dvh] gap-0 overflow-y-auto p-0 sm:max-w-3xl">
         <div className="border-b border-line p-4 pr-12 sm:p-6">
           <DialogTitle className="text-2xl">{form.id ? "Angebot bearbeiten" : "Angebot hinzufügen"}</DialogTitle>
@@ -159,7 +167,7 @@ function OfferModal({
           </DialogDescription>
         </div>
         <form onSubmit={handleSubmit}>
-          <div className="grid gap-4 p-4 sm:p-6 md:grid-cols-2">
+          <fieldset disabled={loading} className="grid min-w-0 gap-4 p-4 sm:p-6 md:grid-cols-2">
             <label className="md:col-span-2">
               <span className="mb-1.5 block text-sm text-copy">Name</span>
               <input
@@ -246,16 +254,13 @@ function OfferModal({
               />
             </label>
 
-            <label className="md:col-span-2">
-              <span className="mb-1.5 block text-sm text-copy">Bild-URL</span>
-              <input
-                value={form.imageUrl}
-                onChange={(event) =>
-                  setForm((current) => ({ ...current, imageUrl: event.target.value }))
-                }
-                className="w-full rounded-md border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-brand-blue"
-              />
-            </label>
+            <PhotoEditor photos={photos} limit={photoLimit} legacyUrl={form.imageUrl}
+              busy={compressing} onBusy={setCompressing}
+              onChange={(next, imageUrl) => {
+                setPhotos(next);
+                setForm(current => ({ ...current, imageUrl }));
+              }}
+            />
 
             <label>
               <span className="mb-1.5 block text-sm text-copy">Passende Eventtypen</span>
@@ -293,25 +298,26 @@ function OfferModal({
                 )}
               </span>
             </label>
-          </div>
+          </fieldset>
 
           <div className="border-t border-line px-6 py-4">
-            {error && <p className="mb-3 text-sm text-red-500">{error}</p>}
+            {error && <p role="alert" className="mb-3 text-sm text-red-700">{error}</p>}
             <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
               <button
                 type="button"
                 onClick={onClose}
+                disabled={loading}
                 className="rounded-md border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 transition-colors hover:bg-surface"
               >
                 Abbrechen
               </button>
               <button
                 type="submit"
-                disabled={loading}
+                disabled={loading || compressing}
                 className="flex items-center justify-center gap-2 rounded-md bg-brand-blue px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-brand-dark disabled:opacity-70"
               >
                 {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                Speichern
+                {loading ? "Wird gespeichert …" : "Speichern"}
               </button>
             </div>
           </div>
@@ -421,14 +427,10 @@ export function ProviderPage() {
     }
   };
 
-  const handleSaveOffer = async (offer: ProviderOfferFormValues) => {
+  const handleSaveOffer = async (offer: ProviderOfferFormValues, photos: Photo[]) => {
     if (!user?.id) return;
 
-    if (offer.id) {
-      await updateProviderOffer(user.id, offer);
-    } else {
-      await createProviderOffer(user.id, offer);
-    }
+    await saveProviderOffer(user.id, offer, photos, offers.find(row => row.id === offer.id));
 
     setEditingOffer(null);
     await loadProviderData(user.id);
@@ -442,7 +444,7 @@ export function ProviderPage() {
     if (!confirmed) return;
 
     try {
-      await deleteProviderOffers(user.id, selectedOfferIds);
+      await deleteProviderOffers(user.id, offers.filter(row => selectedOfferIds.includes(row.id)));
       await loadProviderData(user.id);
       setNotice("Ausgewählte Angebote gelöscht.");
     } catch (deleteError) {
@@ -701,6 +703,8 @@ export function ProviderPage() {
       {editingOffer && (
         <OfferModal
           offer={editingOffer}
+          initialPhotos={offers.filter(row => row.id === editingOffer.id).flatMap(gallery)}
+          photoLimit={plan?.max_photos_per_offer ?? 0}
           canPublish={editingOffer.visible || hasSpace}
           onClose={() => setEditingOffer(null)}
           onSave={handleSaveOffer}

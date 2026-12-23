@@ -1,3 +1,4 @@
+import { CatalogGallery } from "./CatalogGallery";
 import { formatOfferPrice } from "../lib/formatOfferPrice";
 import { useState } from "react";
 import { Check, Star, CalendarDays, Plus, Package, Handshake } from "lucide-react";
@@ -19,7 +20,9 @@ export function ItemCard({ item, isSelected, onToggle, preview, requested }: Ite
     <article id={requested ? "requested-offer" : undefined} className={`flex min-w-0 flex-col overflow-hidden rounded-lg border bg-white [overflow-wrap:anywhere] ${isSelected ? "border-brand-blue ring-1 ring-brand-blue" : "border-line"}`}>
       {requested && <strong className="bg-brand-gold px-5 py-2">Ihr gewähltes Angebot</strong>}
       {item.image && item.image !== failedImage ? (
-        <img src={item.image} alt={item.name} loading="lazy"
+        item.photos?.length ? (
+          <CatalogGallery name={item.name} photos={item.photos} onError={() => setFailedImage(item.image)} />
+        ) : <img src={item.image} alt={item.name} loading="lazy"
           onError={() => setFailedImage(item.image)} className="aspect-[16/10] w-full object-cover" />
       ) : (
         <div className="flex aspect-[16/10] items-center justify-center bg-tint text-brand-dark" aria-hidden="true">

@@ -91,6 +91,14 @@ Administrators can change `Provider.subscription_plan_id` to `starter`, `plus` o
 
 Run `psql -X -f supabase/tests/provider_subscriptions.psql` against an empty, disposable PostgreSQL cluster to test the migration. The test creates mock Supabase roles and fixture tables.
 
+### Catalog photos
+
+Apply [the catalog photo migration](supabase/migrations/20261223070117_catalog_images.sql) after the subscription migration and before deploying the frontend. It configures the public Supabase bucket `catalog-images`, photo metadata, access policies and `save_catalog_offer`. No additional application keys are required. Set `SubscriptionPlans.max_photos_per_offer` to change the defaults of 1 (Starter), 5 (Plus) and 10 (Pro). A downgrade preserves existing photos and blocks additions above the new limit.
+
+The browser converts JPEG, PNG and WebP files up to 20 MiB into three WebP variants (400, 800 and 1600 px longest side, no upscaling, maximum 2 MiB each). The first photo is the cover. Existing external image URLs work until replaced or removed. Anyone with a file URL can read it even when the offer is hidden. Use this bucket only for public marketing photos.
+
+Uploads reserve a path for one hour. The gallery changes only after all three variants exist for every new photo. Storage cleanup runs separately from database transactions. A failed cleanup or interrupted deletion can leave files behind. Check that the path prefix is absent from `EquipmentServiceImages.storagePath` before removing orphaned variants through the Storage API. Run `psql -X -f supabase/tests/catalog_images.psql` in a fresh disposable PostgreSQL cluster to test access, quotas and gallery changes.
+
 ### DevOps & Hosting
 
 - **GitHub**

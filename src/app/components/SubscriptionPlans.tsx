@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { ArrowRight, Headphones, Layers, Mail } from "lucide-react";
+import { ArrowRight, Headphones, ImageIcon, Layers, Mail } from "lucide-react";
 import { fetchSubscriptionPlans, type SubscriptionPlan } from "../lib/subscriptions";
 
 const euros = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" });
@@ -8,6 +8,10 @@ const euros = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR
 function PlanBenefits({ plan }: { plan: SubscriptionPlan }) {
   return (
     <>
+      <li className="flex items-center gap-2">
+        <ImageIcon aria-hidden className="size-4 shrink-0" />
+        {plan.max_photos_per_offer} {plan.max_photos_per_offer === 1 ? "Foto" : "Fotos"} pro Angebot
+      </li>
       <li className="flex items-center gap-2">
         <Mail aria-hidden className="size-4 shrink-0" />
         E-Mail-Benachrichtigungen

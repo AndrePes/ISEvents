@@ -1,3 +1,4 @@
+import { clearExpiredUploads, gallery, removeFiles, saveGallery, type Photo } from "./catalogPhotos";
 import { EquipmentServiceRow, ProviderOfferFormValues, ProviderRow } from "../types";
 import { getSupabaseClient } from "./supabase";
 
@@ -39,7 +40,7 @@ export async function fetchProviderOffers(providerId: string): Promise<Equipment
   const supabase = getSupabaseClient();
   const { data, error } = await supabase
     .from("EquipmentServices")
-    .select("*")
+    .select("*, photos:EquipmentServiceImages(id, storagePath, sortOrder, created_at)")
     .eq("providerId", providerId)
     .order("created_at", { ascending: false });
 
@@ -67,54 +68,51 @@ function toOfferPayload(providerId: string, offer: ProviderOfferFormValues) {
   };
 }
 
-export async function createProviderOffer(
+export async function saveProviderOffer(
   providerId: string,
-  offer: ProviderOfferFormValues
+  offer: ProviderOfferFormValues,
+  photos: Photo[],
+  original?: EquipmentServiceRow
 ): Promise<void> {
-  const supabase = getSupabaseClient();
-  const { error } = await supabase
-    .from("EquipmentServices")
-    .insert(toOfferPayload(providerId, offer));
-
-  if (error) {
-    throw new Error(error.message);
-  }
-}
-
-export async function updateProviderOffer(
-  providerId: string,
-  offer: ProviderOfferFormValues
-): Promise<void> {
-  if (!offer.id) {
-    throw new Error("Angebot kann ohne ID nicht gespeichert werden.");
+  const client = getSupabaseClient();
+  const fields = toOfferPayload(providerId, offer);
+  if (offer.id != null) {
+    if (!original) throw new Error("Angebot nicht gefunden.");
+    await clearExpiredUploads(original)
+      .catch(error => console.warn("Abgebrochene Uploads konnten nicht entfernt werden.", error));
+    return saveGallery(offer.id, fields, gallery(original), photos);
   }
 
-  const supabase = getSupabaseClient();
-  const { error } = await supabase
-    .from("EquipmentServices")
-    .update(toOfferPayload(providerId, offer))
-    .eq("id", offer.id)
-    .eq("providerId", providerId);
-
-  if (error) {
-    throw new Error(error.message);
+  // The identity column supplies the storage folder. Keep the new offer hidden
+  // until its gallery and requested visibility can be committed together.
+  const { data, error } = await client.from("EquipmentServices")
+    .insert({ ...fields, visible: photos.length ? false : fields.visible }).select("id").single();
+  if (error) throw new Error(error.message);
+  if (!photos.length) return;
+  try {
+    await saveGallery(data.id, fields, [], photos);
+  } catch (failure) {
+    // A lost response may follow a successful commit. Never delete that offer.
+    const check = await client.from("EquipmentServiceImages").select("id")
+      .eq("equipmentServiceId", data.id).not("sortOrder", "is", null);
+    if (check.data?.length) return;
+    if (!check.error) {
+      await client.from("EquipmentServices").delete().eq("id", data.id)
+        .eq("providerId", providerId).eq("visible", false);
+    }
+    throw failure;
   }
 }
 
 export async function deleteProviderOffers(
   providerId: string,
-  offerIds: Array<string | number>
+  offers: EquipmentServiceRow[]
 ): Promise<void> {
-  if (offerIds.length === 0) return;
-
-  const supabase = getSupabaseClient();
-  const { error } = await supabase
-    .from("EquipmentServices")
-    .delete()
-    .eq("providerId", providerId)
-    .in("id", offerIds);
-
-  if (error) {
-    throw new Error(error.message);
-  }
+  if (!offers.length) return;
+  const { data, error } = await getSupabaseClient().from("EquipmentServices")
+    .delete().eq("providerId", providerId).in("id", offers.map(offer => offer.id)).select("id");
+  if (error) throw new Error(error.message);
+  const deleted = new Set(data.map(row => row.id));
+  await removeFiles(offers.filter(offer => deleted.has(offer.id)).flatMap(offer => offer.photos ?? []))
+    .catch(error => console.warn("Angebotsfotos konnten nicht entfernt werden.", error));
 }

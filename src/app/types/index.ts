@@ -18,6 +18,7 @@ export interface EventItem {
   pricePerEvent: number;
   priceUnit: string;
   image: string;
+  photos?: SavedPhoto[];
   provider: Provider;
   suitableFor: string[];
   bookedDates: string[]; // "YYYY-MM-DD" format
@@ -38,7 +39,14 @@ export interface ProviderRow {
   phone: string | null;
 }
 
+export interface SavedPhoto {
+  id: string;
+  storagePath: string;
+  sortOrder: number;
+}
+
 export interface EquipmentServiceRow {
+  photos?: Array<SavedPhoto | { id: string; storagePath: string; sortOrder: null; created_at: string }>;
   id: number | string;
   created_at: string | null;
   visible: boolean;
