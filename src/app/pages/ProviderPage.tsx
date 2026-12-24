@@ -1,4 +1,5 @@
 import { PhotoEditor } from "../components/PhotoEditor";
+import { LegalLinks } from "../components/LegalLinks";
 import { gallery, type Photo } from "../lib/catalogPhotos";
 import { formatOfferPrice } from "../lib/formatOfferPrice";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../components/ui/dialog";
@@ -512,6 +513,7 @@ export function ProviderPage() {
           <p className="text-sm text-copy">
             Verwalten Sie Ihre Kontaktdaten und alle Angebote im Katalog.
           </p>
+          <LegalLinks newTab />
         </div>
 
         {(error || notice) && (

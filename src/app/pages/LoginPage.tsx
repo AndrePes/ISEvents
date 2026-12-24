@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { ArrowLeft, Loader2, Lock, Mail } from "lucide-react";
 import { useAuth } from "../lib/auth";
+import { LegalLinks } from "../components/LegalLinks";
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -106,6 +107,7 @@ export function LoginPage() {
           </div>
 
           {error && <p className="mt-4 text-sm text-red-500">{error}</p>}
+          <div className="mt-4"><LegalLinks newTab /></div>
 
           <button
             type="submit"

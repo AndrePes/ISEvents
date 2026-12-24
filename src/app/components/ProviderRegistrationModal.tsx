@@ -2,6 +2,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./ui/dial
 import { FormEvent, useState } from "react";
 import { CheckCircle2, Loader2, Mail, Phone, User } from "lucide-react";
 import { useAuth } from "../lib/auth";
+import { LegalAcceptance } from "./LegalAcceptance";
 
 interface ProviderRegistrationModalProps {
   onClose: () => void;
@@ -23,6 +24,7 @@ export function ProviderRegistrationModal({ onClose }: ProviderRegistrationModal
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const [loading, setLoading] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState(false);
 
   const handleChange = (field: keyof typeof INITIAL_FORM, value: string) => {
     setForm((current) => ({ ...current, [field]: value }));
@@ -31,6 +33,7 @@ export function ProviderRegistrationModal({ onClose }: ProviderRegistrationModal
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
+    if (!termsAccepted || loading) return;
 
     if (!form.name.trim() || !form.email.trim() || !form.password || !form.phone.trim()) {
       setError("Bitte füllen Sie Name, E-Mail, Passwort und Telefonnummer aus.");
@@ -51,7 +54,7 @@ export function ProviderRegistrationModal({ onClose }: ProviderRegistrationModal
         street: form.street.trim(),
         city: form.city.trim(),
         cityCode: form.cityCode.trim(),
-      });
+      }, termsAccepted);
 
       setSuccessMessage(
         result.needsEmailConfirmation
@@ -169,10 +172,15 @@ export function ProviderRegistrationModal({ onClose }: ProviderRegistrationModal
             </div>
 
             {error && <p className="text-sm text-red-500">{error}</p>}
+            <p className="text-sm text-copy">
+              Für Ihr Konto benötigen wir Name, E-Mail, Passwort und Telefon. Bei sichtbaren Angeboten
+              sind Ihr Anbietername und Ihr Ort öffentlich.
+            </p>
+            <LegalAcceptance checked={termsAccepted} onChange={setTermsAccepted} disabled={loading} />
 
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || !termsAccepted}
               className="flex w-full items-center justify-center gap-2 rounded-md bg-brand-blue py-3 text-sm font-bold text-white transition-colors hover:bg-brand-dark disabled:opacity-70"
             >
               {loading && <Loader2 className="h-4 w-4 animate-spin" />}

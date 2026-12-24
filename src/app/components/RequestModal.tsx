@@ -5,6 +5,8 @@ import { useState } from "react";
 import { Send, Loader2, User, Mail, Phone, MessageSquare } from "lucide-react";
 import { EventItem } from "../types";
 import { useAuth } from "../lib/auth";
+import { LegalAcceptance } from "./LegalAcceptance";
+import { legalAcceptance, type LegalAcceptanceData } from "../../../api/src/legalDocuments";
 
 interface RequestModalProps {
   selectedItems: EventItem[];
@@ -32,6 +34,7 @@ const INITIAL_FORM: FormState = {
 };
 
 interface SendMailRequest {
+  legalAcceptance: LegalAcceptanceData;
   customer: {
     name: string;
     email: string;
@@ -72,6 +75,7 @@ export function RequestModal({
   const [form, setForm] = useState<FormState>(INITIAL_FORM);
   const [errors, setErrors] = useState<Partial<FormState>>({});
   const [loading, setLoading] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState(false);
   const [occasion, setOccasion] = useState(eventType);
   const [submissionError, setSubmissionError] = useState<string | null>(null);
 
@@ -90,13 +94,14 @@ export function RequestModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!validate()) return;
+    if (!termsAccepted || loading || !validate()) return;
 
     setLoading(true);
     setSubmissionError(null);
 
     try {
       const req: SendMailRequest = {
+        legalAcceptance: legalAcceptance(termsAccepted),
         customer: { name: form.name, email: form.email, phone: form.phone },
         dateFrom,
         dateTo,
@@ -269,13 +274,15 @@ export function RequestModal({
           </div>
 
           <p className="text-sm text-copy">
-            * Pflichtfelder. Ihre Anfrage wird direkt an die Anbieter der
-            ausgewählten Leistungen weitergeleitet.
+            * Pflichtfelder. Alle ausgewählten Anbieter erhalten Ihre Kontaktdaten und
+            Angaben zur Feier einschließlich Ihrer Nachricht. Bitte geben Sie keine
+            sensiblen Daten wie Gesundheitsangaben an.
           </p>
         </form>
-        <div className="border-t border-line p-4 sm:px-6">
-          {submissionError && <p role="alert" className="mb-2 text-sm text-red-600">{submissionError}</p>}
-          <button type="submit" form="request-form" disabled={loading} className="action w-full">
+        <div className="space-y-3 border-t border-line p-4 sm:px-6">
+          {submissionError && <p role="alert" className="text-sm text-red-600">{submissionError}</p>}
+          <LegalAcceptance form="request-form" checked={termsAccepted} onChange={setTermsAccepted} disabled={loading} />
+          <button type="submit" form="request-form" disabled={loading || !termsAccepted} className="action w-full">
             {loading ? (
               <><Loader2 className="size-4 animate-spin" /> Wird gesendet …</>
             ) : (

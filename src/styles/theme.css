@@ -203,6 +203,20 @@
 }
 
 @layer components {
+  .cookie-notice {
+    --bottom-space: calc(1rem + env(safe-area-inset-bottom, 0px));
+    position: sticky;
+    z-index: 35;
+    bottom: var(--bottom-space);
+    margin-bottom: var(--bottom-space);
+    width: calc(100% - 2rem);
+    max-height: min(60dvh, calc(100dvh - var(--bottom-space) - 1rem));
+    overflow-y: auto;
+  }
+  #root:has([data-request-bar]) .cookie-notice {
+    --bottom-space: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+  }
+
   .action {
     @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-md bg-brand-blue px-5 py-3 font-bold text-white transition-colors hover:bg-brand-dark disabled:opacity-60;
   }

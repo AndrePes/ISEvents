@@ -2,6 +2,7 @@ import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/fu
 import { QueueClient } from "@azure/storage-queue";
 import { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseAdmin, requiredSetting } from "../settings";
+import { termsVersion, privacyVersion } from "../legalDocuments";
 import { BookingRequestMessage, CreateBookingRequestBody, MailItem } from "./types";
 
 const queueName = process.env.MAIL_QUEUE_NAME ?? "mail-requests";
@@ -47,6 +48,13 @@ function parseBody(input: unknown) {
   }
 
   const value = input as Partial<CreateBookingRequestBody>;
+  const acceptance = value.legalAcceptance;
+  if (acceptance?.termsAccepted !== true || acceptance.privacyAcknowledged !== true) {
+    throw new RequestError(400, "Bitte stimmen Sie den AGB zu und bestätigen Sie die Kenntnisnahme der Datenschutzerklärung.");
+  }
+  if (acceptance.termsVersion !== termsVersion || acceptance.privacyVersion !== privacyVersion) {
+    throw new RequestError(409, "Die Dokumentversionen haben sich geändert. Bitte laden Sie die Seite neu und prüfen Sie die Dokumente erneut.");
+  }
   assertDate(value.dateFrom, "dateFrom");
   assertDate(value.dateTo, "dateTo");
   if (value.dateFrom > value.dateTo) throw new RequestError(400, "dateFrom must not be after dateTo");
@@ -64,6 +72,7 @@ function parseBody(input: unknown) {
   }
 
   return {
+    acceptance,
     customer: {
       name: requiredText(value.customer?.name, "customer.name", 200),
       email: customerEmail,
@@ -118,26 +127,24 @@ export async function sendMail(
   let supabase: SupabaseClient | undefined;
 
   try {
-    const { itemIds, ...body } = parseBody(await request.json());
+    const { itemIds, acceptance, ...body } = parseBody(await request.json());
     supabase = getSupabaseAdmin();
     const customerId = await getAuthenticatedCustomerId(request, supabase);
     const items = await loadItems(supabase, itemIds);
-    const { data, error } = await supabase
-      .from("BookingRequests")
-      .insert({
-        from_date: `${body.dateFrom}T00:00:00.000Z`,
-        to_date: `${body.dateTo}T00:00:00.000Z`,
-        status: "Open",
-        processing_status: "Pending",
-        customer_id: customerId,
-      })
-      .select("id")
-      .single();
+    const { data, error } = await supabase.rpc("create_booking_request_with_acceptance", {
+      p_from: `${body.dateFrom}T00:00:00.000Z`,
+      p_to: `${body.dateTo}T00:00:00.000Z`,
+      p_customer_id: customerId,
+      p_acceptance: acceptance,
+    });
 
-    if (error || !data?.id) {
+    if (error?.code === "LA001") {
+      throw new RequestError(409, "Bitte laden Sie die Seite neu und bestätigen Sie die aktuellen Dokumente.");
+    }
+    if (error || typeof data !== "string" || !data) {
       throw new Error(`Booking request could not be saved: ${error?.message ?? "missing id"}`);
     }
-    bookingRequestId = data.id;
+    bookingRequestId = data;
 
     const queueMessage: BookingRequestMessage = { version: 2, bookingRequestId, ...body, items };
     const serializedMessage = JSON.stringify(queueMessage);
