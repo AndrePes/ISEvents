@@ -1,4 +1,5 @@
 import { NavLink } from "react-router";
+import { CookieNoticeButton } from "./CookieNotice";
 
 export function LegalLinks({ newTab = false }: { newTab?: boolean }) {
   return (
@@ -16,6 +17,7 @@ export function LegalLinks({ newTab = false }: { newTab?: boolean }) {
           {newTab && <span className="sr-only"> (öffnet in neuem Tab)</span>}
         </NavLink>
       ))}
+      <CookieNoticeButton />
     </nav>
   );
 }
