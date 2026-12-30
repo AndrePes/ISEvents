@@ -1,6 +1,8 @@
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { QueueClient } from "@azure/storage-queue";
-import { createClient, SupabaseClient } from "@supabase/supabase-js";
+import { SupabaseClient } from "@supabase/supabase-js";
+import { getSupabaseAdmin, requiredSetting } from "../settings";
+import { termsVersion, privacyVersion } from "../legalDocuments";
 import { BookingRequestMessage, CreateBookingRequestBody, MailItem } from "./types";
 
 const queueName = process.env.MAIL_QUEUE_NAME ?? "mail-requests";
@@ -9,18 +11,6 @@ class RequestError extends Error {
   constructor(public readonly status: number, message: string) {
     super(message);
   }
-}
-
-function requiredSetting(name: string): string {
-  const value = process.env[name];
-  if (!value) throw new Error(`${name} missing`);
-  return value;
-}
-
-function getSupabaseAdmin(): SupabaseClient {
-  return createClient(requiredSetting("SUPABASE_URL"), requiredSetting("SUPABASE_SECRET_KEY"), {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
 }
 
 function getQueueClient(): QueueClient {
@@ -52,12 +42,19 @@ function isEmail(value: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 
-function parseBody(input: unknown): CreateBookingRequestBody {
+function parseBody(input: unknown) {
   if (!input || typeof input !== "object") {
     throw new RequestError(400, "Request body must be a JSON object");
   }
 
   const value = input as Partial<CreateBookingRequestBody>;
+  const acceptance = value.legalAcceptance;
+  if (acceptance?.termsAccepted !== true || acceptance.privacyAcknowledged !== true) {
+    throw new RequestError(400, "Bitte stimmen Sie den AGB zu und bestätigen Sie die Kenntnisnahme der Datenschutzerklärung.");
+  }
+  if (acceptance.termsVersion !== termsVersion || acceptance.privacyVersion !== privacyVersion) {
+    throw new RequestError(409, "Die Dokumentversionen haben sich geändert. Bitte laden Sie die Seite neu und prüfen Sie die Dokumente erneut.");
+  }
   assertDate(value.dateFrom, "dateFrom");
   assertDate(value.dateTo, "dateTo");
   if (value.dateFrom > value.dateTo) throw new RequestError(400, "dateFrom must not be after dateTo");
@@ -66,26 +63,8 @@ function parseBody(input: unknown): CreateBookingRequestBody {
   }
   if (value.items.length > 100) throw new RequestError(400, "A maximum of 100 items is allowed");
 
-  const items: MailItem[] = value.items.map((item, index) => {
-    if (!item || typeof item !== "object" || !item.provider) {
-      throw new RequestError(400, `items[${index}] is invalid`);
-    }
-    const providerEmail = requiredText(item.provider.email, `items[${index}].provider.email`, 320);
-    if (!isEmail(providerEmail)) {
-      throw new RequestError(400, `items[${index}].provider.email is invalid`);
-    }
-    return {
-      id: requiredText(item.id, `items[${index}].id`, 100),
-      name: requiredText(item.name, `items[${index}].name`, 200),
-      description: typeof item.description === "string" ? item.description.slice(0, 2_000) : "",
-      pricePerEvent: Number.isFinite(Number(item.pricePerEvent)) ? Number(item.pricePerEvent) : 0,
-      priceUnit: typeof item.priceUnit === "string" ? item.priceUnit.slice(0, 50) : "",
-      provider: {
-        name: requiredText(item.provider.name, `items[${index}].provider.name`, 200),
-        email: providerEmail,
-      },
-    };
-  });
+  const itemIds = [...new Set(value.items.map((item, index) =>
+    requiredText(item?.id, `items[${index}].id`, 100)))];
 
   const customerEmail = requiredText(value.customer?.email, "customer.email", 320);
   if (!isEmail(customerEmail)) {
@@ -93,6 +72,7 @@ function parseBody(input: unknown): CreateBookingRequestBody {
   }
 
   return {
+    acceptance,
     customer: {
       name: requiredText(value.customer?.name, "customer.name", 200),
       email: customerEmail,
@@ -103,8 +83,31 @@ function parseBody(input: unknown): CreateBookingRequestBody {
     eventType: typeof value.eventType === "string" ? value.eventType.slice(0, 100) : "",
     guestCount: typeof value.guestCount === "string" ? value.guestCount.slice(0, 20) : "",
     message: typeof value.message === "string" ? value.message.slice(0, 4_000) : "",
-    items,
+    itemIds,
   };
+}
+
+// Resolve ownership and mail recipients from the catalog, never from browser data.
+async function loadItems(db: SupabaseClient, ids: string[]): Promise<MailItem[]> {
+  const { data: offers, error } = await db.from("EquipmentServices")
+    .select("id,name,description,price,priceUnit,providerId").in("id", ids).eq("visible", true);
+  if (error) {
+    if (error.code === "22P02") throw new RequestError(400, "Ungültige Angebots-ID.");
+    throw new Error("Angebote konnten nicht geladen werden.");
+  }
+  if (offers.length !== ids.length) throw new RequestError(400, "Ein ausgewähltes Angebot ist nicht mehr verfügbar.");
+  const { data: providers, error: providerError } = await db.from("Provider")
+    .select("id,name,email").in("id", [...new Set(offers.map(row => row.providerId))]);
+  if (providerError) throw new Error("Anbieter konnten nicht geladen werden.");
+  const byId = new Map(offers.map(row => [String(row.id), row]));
+  const byProvider = new Map(providers.map(row => [row.id, row]));
+  return ids.map(id => {
+    const row = byId.get(id);
+    const provider = byProvider.get(row?.providerId);
+    if (!provider?.email || !isEmail(provider.email)) throw new RequestError(400, "Anbieter nicht erreichbar.");
+    return { id, name: row.name, description: row.description ?? "", pricePerEvent: Number(row.price) || 0,
+      priceUnit: row.priceUnit ?? "", provider: { id: provider.id, name: provider.name, email: provider.email } };
+  });
 }
 
 async function getAuthenticatedCustomerId(request: HttpRequest, supabase: SupabaseClient): Promise<string | null> {
@@ -124,27 +127,26 @@ export async function sendMail(
   let supabase: SupabaseClient | undefined;
 
   try {
-    const body = parseBody(await request.json());
+    const { itemIds, acceptance, ...body } = parseBody(await request.json());
     supabase = getSupabaseAdmin();
     const customerId = await getAuthenticatedCustomerId(request, supabase);
-    const { data, error } = await supabase
-      .from("BookingRequests")
-      .insert({
-        from_date: `${body.dateFrom}T00:00:00.000Z`,
-        to_date: `${body.dateTo}T00:00:00.000Z`,
-        status: "Open",
-        processing_status: "Pending",
-        customer_id: customerId,
-      })
-      .select("id")
-      .single();
+    const items = await loadItems(supabase, itemIds);
+    const { data, error } = await supabase.rpc("create_booking_request_with_acceptance", {
+      p_from: `${body.dateFrom}T00:00:00.000Z`,
+      p_to: `${body.dateTo}T00:00:00.000Z`,
+      p_customer_id: customerId,
+      p_acceptance: acceptance,
+    });
 
-    if (error || !data?.id) {
+    if (error?.code === "LA001") {
+      throw new RequestError(409, "Bitte laden Sie die Seite neu und bestätigen Sie die aktuellen Dokumente.");
+    }
+    if (error || typeof data !== "string" || !data) {
       throw new Error(`Booking request could not be saved: ${error?.message ?? "missing id"}`);
     }
-    bookingRequestId = data.id;
+    bookingRequestId = data;
 
-    const queueMessage: BookingRequestMessage = { version: 1, bookingRequestId, ...body };
+    const queueMessage: BookingRequestMessage = { version: 2, bookingRequestId, ...body, items };
     const serializedMessage = JSON.stringify(queueMessage);
     if (Buffer.byteLength(serializedMessage, "utf8") > 48_000) {
       throw new RequestError(413, "Request is too large for the mail queue");

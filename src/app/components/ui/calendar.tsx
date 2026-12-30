@@ -4,6 +4,7 @@ import * as React from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { DayPicker, type DateRange } from "react-day-picker";
 
+import { de } from "date-fns/locale";
 import { cn } from "./utils";
 import { buttonVariants } from "./button";
 
@@ -20,20 +21,20 @@ function Calendar({
       classNames={{
         months: "flex flex-col sm:flex-row gap-2",
         month: "flex flex-col gap-4",
-        caption: "flex justify-center pt-1 relative items-center w-full",
+        caption: "flex justify-center h-10 relative items-center w-full",
         caption_label: "text-sm font-medium",
         nav: "flex items-center gap-1",
         nav_button: cn(
           buttonVariants({ variant: "outline" }),
-          "size-7 bg-transparent p-0 opacity-50 hover:opacity-100",
+          "size-10 bg-transparent p-0",
         ),
         nav_button_previous: "absolute left-1",
         nav_button_next: "absolute right-1",
         table: "w-full border-collapse space-x-1",
         head_row: "flex",
         head_cell:
-          "text-muted-foreground rounded-md w-8 font-normal text-[0.8rem]",
-        row: "flex w-full mt-2",
+          "text-muted-foreground rounded-md w-[min(11vw,42px)] font-normal text-[0.8rem]",
+        row: "flex w-full mt-1",
         cell: cn(
           "relative p-0 text-center text-sm focus-within:relative focus-within:z-20 [&:has([aria-selected])]:bg-accent [&:has([aria-selected].day-range-end)]:rounded-r-md",
           props.mode === "range"
@@ -42,7 +43,7 @@ function Calendar({
         ),
         day: cn(
           buttonVariants({ variant: "ghost" }),
-          "size-8 p-0 font-normal aria-selected:opacity-100",
+          "size-[min(11vw,42px)] p-0 font-normal aria-selected:opacity-100",
         ),
         day_range_start:
           "day-range-start aria-selected:bg-primary aria-selected:text-primary-foreground",
@@ -94,6 +95,11 @@ function DateRangePicker({
   return (
     <Calendar
       mode="range"
+      locale={de}
+      defaultMonth={selected?.from}
+      fromMonth={new Date()}
+      showOutsideDays={false}
+      labels={{ labelPrevious: () => "Voriger Monat", labelNext: () => "Nächster Monat" }}
       selected={selected}
       onSelect={onSelect}
       disabled={disabled}
@@ -102,14 +108,14 @@ function DateRangePicker({
       className={className}
       classNames={{
         day_range_start:
-          "day-range-start bg-amber-500 text-white hover:bg-amber-500 hover:text-white focus:bg-amber-500 focus:text-white",
+          "day-range-start bg-brand-blue text-white hover:bg-brand-blue hover:text-white focus:bg-brand-blue focus:text-white",
         day_range_end:
-          "day-range-end bg-amber-500 text-white hover:bg-amber-500 hover:text-white focus:bg-amber-500 focus:text-white",
+          "day-range-end bg-brand-blue text-white hover:bg-brand-blue hover:text-white focus:bg-brand-blue focus:text-white",
         day_selected:
-          "bg-amber-500 text-white hover:bg-amber-500 hover:text-white focus:bg-amber-500 focus:text-white",
+          "bg-brand-blue text-white hover:bg-brand-blue hover:text-white focus:bg-brand-blue focus:text-white",
         day_range_middle:
-          "aria-selected:bg-amber-100 aria-selected:text-amber-800",
-        day_today: "bg-amber-100 text-amber-700",
+          "aria-selected:bg-tint aria-selected:text-brand-dark",
+        day_today: "underline underline-offset-4",
         ...classNames,
       }}
     />

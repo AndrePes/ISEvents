@@ -31,10 +31,10 @@ export interface MailItem {
   description: string;
   pricePerEvent: number;
   priceUnit: string;
-  provider: Pick<Provider, "name" | "email">;
+  provider: Pick<Provider, "id" | "name" | "email">;
 }
 
-export interface CreateBookingRequestBody {
+interface BookingDetails {
   customer: {
     name: string;
     email: string;
@@ -45,10 +45,15 @@ export interface CreateBookingRequestBody {
   eventType: string;
   guestCount: string;
   message: string;
-  items: MailItem[];
 }
 
-export interface BookingRequestMessage extends CreateBookingRequestBody {
-  version: 1;
+export interface CreateBookingRequestBody extends BookingDetails {
+  items: Pick<MailItem, "id">[];
+  legalAcceptance: import("../legalDocuments").LegalAcceptanceData;
+}
+
+export interface BookingRequestMessage extends BookingDetails {
+  items: MailItem[];
+  version: 1 | 2;
   bookingRequestId: string;
 }

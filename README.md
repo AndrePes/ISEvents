@@ -66,10 +66,46 @@ In the future, requests like this can be processed through an integrated AI assi
 - Row Level Security (RLS)
 - Supabase Realtime where required
 
+### Provider email confirmation
+
+In Supabase **Authentication → URL Configuration**, set **Site URL** to the public HTTPS login URL and add that exact URL to **Redirect URLs**. Update both settings when the public domain changes.
+
+Provider signup passes `/login` on the current origin as `emailRedirectTo`. Supabase uses **Site URL** when the requested destination is missing or disallowed. The login page sends providers with an active session to `/profile`.
+
+Deploy [the email logo](public/images/isevents_logo.png) with the frontend. The template resolves the logo and footer links from the site root using the configured Site URL ending in `/login`. In Supabase, enable **Confirm email** and open [Email Templates](https://supabase.com/dashboard/project/_/auth/templates) → **Confirm sign up**. Set the subject to `Bitte bestätigen Sie Ihre E-Mail-Adresse für ISEvents` and paste the full [HTML template](supabase/templates/confirm-sign-up.html) into the source editor. Save and test with a new provider account.
+
 ### Communication
 
-- **Azure Communication Services**
-- **Azure Communication Services Email**
+- **[Bird Email API](https://bird.com/docs/api/reference/create-email-message)** sends booking notifications to providers and confirmations to customers.
+
+Configure the following server-side Azure Function application settings (locally: `Values` in `api/local.settings.json`):
+
+- `BIRD_API_KEY`: Bird workspace API key with permission to send email. The worker selects the regional endpoint from the key prefix (`bk_eu1_` or `bk_us1_`).
+- `EMAIL_SENDER`: sender address on a domain verified in that Bird workspace (`SENDER_ADDRESS` is also supported).
+
+The worker marks a request `Completed` when Bird accepts every message (HTTP `202`). This status records submission, not final delivery. Queue retries reuse the same idempotency key per message within Bird’s deduplication window (three hours by default).
+
+### Provider inbox
+
+Before deploying the API and frontend, apply [`202612210001_provider_requests.sql`](supabase/migrations/202612210001_provider_requests.sql) to the Supabase database. It adds `ProviderRequests` and a row-level security policy: signed-in providers can read their own inbox, but only the backend can write decisions. The migration does not reconstruct historical requests: the previous flow did not store their contacts or selected items in the database.
+
+For new requests, `POST /api/sendMail` uses catalog offer IDs (`items: [{ "id": "…" }]`) to resolve provider accounts and mail addresses. The worker creates one inbox entry per booking and provider. In the provider profile, accepting confirms availability by email; declining only records the decision. If Bird cannot confirm submission, the provider can use **Versand wiederholen** on the same row. The booking’s mail-processing status is separate from each provider’s decision.
+
+### Provider subscriptions
+
+Apply [the subscription migration](supabase/migrations/202612220001_provider_subscriptions.sql) once before deploying the frontend. It adds the public, read-only plan list and assigns `starter` to new and existing providers. In the Supabase Table Editor, edit `SubscriptionPlans.monthly_price` and `yearly_price` in EUR. Leave `yearly_price` empty to omit the annual rate. Set `max_offers` to the number of visible catalog entries allowed per provider or leave it empty for unlimited entries.
+
+Administrators can change `Provider.subscription_plan_id` to `starter`, `plus` or `pro`. The app links to email for change requests. Billing is handled outside the app. A lower limit keeps existing listings visible and editable. PostgreSQL blocks further publications until capacity is available. Hidden listings do not count.
+
+Run `psql -X -f supabase/tests/provider_subscriptions.psql` against an empty, disposable PostgreSQL cluster to test the migration. The test creates mock Supabase roles and fixture tables.
+
+### Catalog photos
+
+Apply [the catalog photo migration](supabase/migrations/20261223070117_catalog_images.sql) after the subscription migration and before deploying the frontend. It configures the public Supabase bucket `catalog-images`, photo metadata, access policies and `save_catalog_offer`. No additional application keys are required. Set `SubscriptionPlans.max_photos_per_offer` to change the defaults of 1 (Starter), 5 (Plus) and 10 (Pro). A downgrade preserves existing photos and blocks additions above the new limit.
+
+The browser converts JPEG, PNG and WebP files up to 20 MiB into three WebP variants (400, 800 and 1600 px longest side, no upscaling, maximum 2 MiB each). The first photo is the cover. Existing external image URLs work until replaced or removed. Anyone with a file URL can read it even when the offer is hidden. Use this bucket only for public marketing photos.
+
+Uploads reserve a path for one hour. The gallery changes only after all three variants exist for every new photo. Storage cleanup runs separately from database transactions. A failed cleanup or interrupted deletion can leave files behind. Check that the path prefix is absent from `EquipmentServiceImages.storagePath` before removing orphaned variants through the Storage API. Run `psql -X -f supabase/tests/catalog_images.psql` in a fresh disposable PostgreSQL cluster to test access, quotas and gallery changes.
 
 ### DevOps & Hosting
 
@@ -120,8 +156,8 @@ The architecture follows a cloud-native approach with a clear separation between
                    │                             │
                    ▼                             ▼
         ┌──────────────────────┐      ┌────────────────────────┐
-        │      Supabase        │      │ Azure Communication    │
-        │                      │      │ Services               │
+        │      Supabase        │      │ Bird                   │
+        │                      │      │                        │
         │ PostgreSQL           │      │                        │
         │ Auth                 │      │ Email                  │
         │ Storage              │      └────────────────────────┘
@@ -131,7 +167,7 @@ The architecture follows a cloud-native approach with a clear separation between
 
 Azure Functions act as the central API and business-logic layer. The frontend does not need to contain sensitive business processes or credentials and communicates with backend services through defined APIs.
 
-Supabase provides the central PostgreSQL database and supporting data services, while Microsoft Azure is responsible for application hosting, backend processing, communication services, and future AI workloads.
+Supabase provides the central PostgreSQL database and supporting data services. Microsoft Azure handles application hosting and backend processing; Bird handles email delivery.
 
 ---
 
@@ -156,10 +192,10 @@ Azure Function API
    └── Send notifications
           │
           ▼
-Azure Communication Services
+      Bird Email API
           │
           ▼
-      Providers
+   Providers and customer
 ```
 
 The booking request itself is stored in Supabase and can move through different lifecycle states, for example:

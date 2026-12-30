@@ -1,0 +1,44 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "API: Azure Functions und Mail-Worker",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "npm start",
+      "cwd": "${workspaceFolder}/api",
+      "outFiles": ["${workspaceFolder}/api/dist/**/*.js"]
+    },
+    {
+      "name": "Frontend: Vite und Chrome",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/node_modules/vite/bin/vite.js",
+      "cwd": "${workspaceFolder}",
+      "args": ["--host", "localhost", "--port", "5173", "--strictPort"],
+      "console": "internalConsole",
+      "outputCapture": "std",
+      "serverReadyAction": {
+        "pattern": "Local:.*?(http://localhost:5173/)",
+        "action": "debugWithChrome",
+        "webRoot": "${workspaceFolder}",
+        "killOnServerStop": true
+      }
+    },
+    {
+      "name": "Mail-Worker: Test ohne E-Mail-Versand",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "npm test",
+      "cwd": "${workspaceFolder}/api",
+      "outFiles": ["${workspaceFolder}/api/dist/**/*.js"]
+    }
+  ],
+  "compounds": [
+    {
+      "name": "ISEvents: Frontend und API",
+      "configurations": ["Frontend: Vite und Chrome", "API: Azure Functions und Mail-Worker"],
+      "stopAll": true
+    }
+  ]
+}

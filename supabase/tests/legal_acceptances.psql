@@ -1,0 +1,94 @@
+-- Run only against an empty, disposable PostgreSQL cluster.
+\set ON_ERROR_STOP on
+begin;
+create role anon;
+create role authenticated;
+create role service_role bypassrls;
+create role supabase_auth_admin;
+create schema auth;
+create table auth.users(id uuid primary key default gen_random_uuid(), raw_user_meta_data jsonb);
+grant usage on schema auth to supabase_auth_admin;
+grant insert, update, select on auth.users to supabase_auth_admin;
+create table public."BookingRequests" (
+  id uuid primary key default gen_random_uuid(), from_date timestamptz, to_date timestamptz,
+  customer_id uuid, status text, processing_status text
+);
+grant select, insert on public."BookingRequests" to service_role;
+insert into auth.users(raw_user_meta_data) values ('{"provider_name":"Legacy"}');
+insert into public."BookingRequests" default values;
+commit;
+
+\ir ../migrations/20261223224930_legal_acceptances.sql
+
+begin;
+do $$
+begin
+  assert not exists (select from isevents_private.legal_acceptances);
+  assert not has_schema_privilege('authenticated', 'isevents_private', 'usage');
+  assert not has_schema_privilege('anon', 'isevents_private', 'usage');
+  assert not has_function_privilege('authenticated',
+    'public.create_booking_request_with_acceptance(timestamptz,timestamptz,uuid,jsonb)', 'execute');
+  assert not has_function_privilege('anon',
+    'public.create_booking_request_with_acceptance(timestamptz,timestamptz,uuid,jsonb)', 'execute');
+  assert not has_table_privilege('service_role', 'isevents_private.legal_acceptances', 'update,delete');
+end;
+$$;
+
+set local role supabase_auth_admin;
+do $$
+declare
+  proof jsonb := '{"termsAccepted":true,"termsVersion":"2026-12-23-draft.1","privacyAcknowledged":true,"privacyVersion":"2026-12-23-draft.2"}';
+  bad jsonb;
+  provider_id uuid;
+begin
+  insert into auth.users(raw_user_meta_data) values ('{}');
+  foreach bad in array array[null, proof - 'privacyAcknowledged', proof || '{"termsAccepted":false}',
+      proof || '{"termsVersion":"old"}', proof || '{"privacyAcknowledged":"true"}'] loop
+    begin
+      insert into auth.users(raw_user_meta_data)
+        values (jsonb_build_object('provider_name','Invalid','legal_acceptance',bad));
+      raise exception 'Bad signup succeeded';
+    exception when sqlstate 'LA001' then null;
+    end;
+  end loop;
+  insert into auth.users(raw_user_meta_data)
+    values (jsonb_build_object('provider_name','New','legal_acceptance',proof)) returning id into provider_id;
+  update auth.users set raw_user_meta_data = '{}' where id = provider_id;
+  assert (select count(*) from auth.users) = 3;
+end;
+$$;
+
+set local role service_role;
+do $$
+declare
+  proof jsonb := '{"termsAccepted":true,"termsVersion":"2026-12-23-draft.1","privacyAcknowledged":true,"privacyVersion":"2026-12-23-draft.2"}';
+  bad jsonb;
+begin
+  foreach bad in array array[null, proof - 'termsAccepted', proof || '{"privacyAcknowledged":false}',
+      proof || '{"privacyVersion":"old"}', proof || '{"termsAcceptedAt":"1990-01-01"}'] loop
+    begin
+      perform public.create_booking_request_with_acceptance(now(),now(),null,bad);
+      raise exception 'Bad booking succeeded';
+    exception when sqlstate 'LA001' then null;
+    end;
+  end loop;
+  perform public.create_booking_request_with_acceptance(now(),now(),null,proof);
+  perform public.create_booking_request_with_acceptance(now(),now(),gen_random_uuid(),proof);
+  assert (select count(*) from public."BookingRequests") = 3;
+end;
+$$;
+
+reset role;
+do $$
+begin
+  assert (select count(provider_user_id) = 1 and count(booking_request_id) = 2 and
+    bool_and(terms_accepted_at = privacy_acknowledged_at and terms_accepted_at >= transaction_timestamp()
+      and terms_version = '2026-12-23-draft.1' and privacy_version = '2026-12-23-draft.2')
+    from isevents_private.legal_acceptances);
+  delete from auth.users;
+  assert (select count(*) from isevents_private.legal_acceptances) = 2;
+  delete from public."BookingRequests";
+  assert not exists (select from isevents_private.legal_acceptances);
+end;
+$$;
+rollback;

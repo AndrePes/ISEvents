@@ -1,5 +1,11 @@
-import { Outlet } from "react-router";
+import { Outlet, ScrollRestoration } from "react-router";
+import { CookieNoticeProvider } from "../components/CookieNotice";
 
 export function Root() {
-  return <Outlet />;
+  return (
+    <CookieNoticeProvider>
+      <Outlet />
+      <ScrollRestoration />
+    </CookieNoticeProvider>
+  );
 }
