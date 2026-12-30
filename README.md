@@ -66,6 +66,12 @@ In the future, requests like this can be processed through an integrated AI assi
 - Row Level Security (RLS)
 - Supabase Realtime where required
 
+### Provider email confirmation
+
+In Supabase **Authentication → URL Configuration**, set **Site URL** to the public HTTPS login URL and add that exact URL to **Redirect URLs**. Update both settings when the public domain changes.
+
+Provider signup passes `/login` on the current origin as `emailRedirectTo`. Supabase uses **Site URL** when the requested destination is missing or disallowed. The login page sends providers with an active session to `/profile`.
+
 ### Communication
 
 - **[Bird Email API](https://bird.com/docs/api/reference/create-email-message)** sends booking notifications to providers and confirmations to customers.

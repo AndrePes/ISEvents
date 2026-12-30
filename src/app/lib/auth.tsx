@@ -78,6 +78,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           email,
           password,
           options: {
+            emailRedirectTo: new URL("/login", window.location.origin).href,
             data: {
               provider_name: profile.name,
               provider_phone: profile.phone,
