@@ -72,6 +72,8 @@ In Supabase **Authentication → URL Configuration**, set **Site URL** to the pu
 
 Provider signup passes `/login` on the current origin as `emailRedirectTo`. Supabase uses **Site URL** when the requested destination is missing or disallowed. The login page sends providers with an active session to `/profile`.
 
+Deploy [the email logo](public/images/isevents_logo.png) with the frontend. The template resolves the logo and footer links from the site root using the configured Site URL ending in `/login`. In Supabase, enable **Confirm email** and open [Email Templates](https://supabase.com/dashboard/project/_/auth/templates) → **Confirm sign up**. Set the subject to `Bitte bestätigen Sie Ihre E-Mail-Adresse für ISEvents` and paste the full [HTML template](supabase/templates/confirm-sign-up.html) into the source editor. Save and test with a new provider account.
+
 ### Communication
 
 - **[Bird Email API](https://bird.com/docs/api/reference/create-email-message)** sends booking notifications to providers and confirmations to customers.
